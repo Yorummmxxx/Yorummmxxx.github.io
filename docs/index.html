@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0B0D17">
+<title>YORU.OC ARCHIVE</title>
+<meta name="description" content="YORU.OC ARCHIVE">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="YORU.OC ARCHIVE">
+<meta property="og:title" content="YORU.OC ARCHIVE">
+<meta property="og:description" content="YORU.OC ARCHIVE">
+<meta property="og:url" content="https://Yorummmxxx.github.io/yoru-oc-archive/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="YORU.OC ARCHIVE">
+<meta name="twitter:description" content="YORU.OC ARCHIVE">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+<div class="wrap">
+  <header class="top">
+    <a class="logo" href="#/" id="logo">YORU.OC ARCHIVE</a>
+    <nav class="gnav" aria-label="メイン"><a href="#/" id="n-all">ARCHIVE</a><a href="#/works" id="n-works">WORLDS</a><a href="#/about" id="n-about">ABOUT</a></nav>
+  </header>
+  <main id="app"><p class="loading">読み込み中…</p></main>
+  <div class="foot" id="foot"></div>
+</div>
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="画像の拡大表示">
+  <button class="x" id="lbx" aria-label="閉じる">✕ 閉じる</button>
+  <img id="lbi" alt="">
+  <div class="bar"><button id="lbp" aria-label="前へ">‹</button><span id="lbn"></span><button id="lbnx" aria-label="次へ">›</button></div>
+</div>
+<script src="app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+# 下書き・元画像・バックアップ・プレビューは公開しません(GitHubに載せない)
+private/
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

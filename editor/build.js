@@ -1,0 +1,191 @@
+'use strict';
+// 編集データ(private/data.json)から、公開用のサイトを書き出す。
+// 下書きは includeDrafts が true のとき(プレビュー)だけ含める。公開用(docs)には絶対に入れない。
+const fs = require('fs');
+const path = require('path');
+const { checkWebp } = require('./webp-check.js');
+
+const GENERATED = ['index.html', 'style.css', 'app.js', 'data', 'images', 'c', 'og.webp', '.nojekyll'];
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+function rmrf(p) {
+  fs.rmSync(p, { recursive: true, force: true });
+}
+function normBase(u) {
+  u = String(u || '').trim();
+  if (!/^https?:\/\//i.test(u)) return '';
+  return u.endsWith('/') ? u : u + '/';
+}
+function httpUrl(u) {
+  u = String(u || '').trim();
+  return /^https?:\/\//i.test(u) ? u : '';
+}
+function oneLine(s, n) {
+  s = String(s || '').replace(/\s+/g, ' ').trim();
+  return s.length > n ? s.slice(0, n - 1) + '…' : s;
+}
+
+function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
+  const warnings = [];
+  const isPub = (x) => includeDrafts || x.status === 'published';
+  const site = data.site || {};
+  const base = normBase(site.baseUrl);
+  if (!base) warnings.push('公開サイトのURL(サイト設定)が未入力のため、Xで共有したときの画像は付きません。');
+
+  fs.mkdirSync(outDir, { recursive: true });
+  for (const name of GENERATED) rmrf(path.join(outDir, name));
+  fs.mkdirSync(path.join(outDir, 'data'), { recursive: true });
+  fs.mkdirSync(path.join(outDir, 'images'), { recursive: true });
+  fs.mkdirSync(path.join(outDir, 'c'), { recursive: true });
+
+  const works = (data.works || []).filter(isPub);
+  const workIds = new Set(works.map((w) => w.id));
+  const chars = (data.characters || []).filter(isPub);
+  let skippedChars = (data.characters || []).length - chars.length;
+  let skippedWorks = (data.works || []).length - works.length;
+  let imageCount = 0;
+
+  const outChars = [];
+  for (const c of chars) {
+    const imgs = [];
+    for (const im of (c.images || []).slice(0, 20)) {
+      const full = im.id + '-full.webp';
+      const thumb = im.id + '-thumb.webp';
+      const fp = path.join(imagesDir, full);
+      const tp = path.join(imagesDir, thumb);
+      if (!fs.existsSync(fp) || !fs.existsSync(tp)) {
+        warnings.push('「' + c.name + '」の画像が見つからないため、その1枚は書き出しませんでした。');
+        continue;
+      }
+      checkWebp(fs.readFileSync(fp));
+      checkWebp(fs.readFileSync(tp));
+      fs.copyFileSync(fp, path.join(outDir, 'images', full));
+      fs.copyFileSync(tp, path.join(outDir, 'images', thumb));
+      imgs.push({ id: im.id, full: 'images/' + full, thumb: 'images/' + thumb, w: im.w || 0, h: im.h || 0 });
+      imageCount++;
+    }
+    let work = c.workId && workIds.has(c.workId) ? c.workId : '';
+    if (c.workId && !work) warnings.push('「' + c.name + '」の所属作品が下書きか未設定のため、作品なしで表示されます。');
+    const cover = imgs.findIndex((i) => i.id === c.cover);
+    const links = [];
+    for (const l of c.links || []) {
+      const u = httpUrl(l.url);
+      if (u) links.push({ label: String(l.label || 'LINK'), url: u });
+      else if (String(l.url || '').trim()) warnings.push('「' + c.name + '」のリンクはhttp(s)ではないため除きました。');
+    }
+    outChars.push({
+      id: c.id,
+      name: c.name || '',
+      en: c.en || '',
+      work,
+      title: c.title || '',
+      profile: (c.profile || []).filter((p) => String(p.v || '').trim() !== '').map((p) => ({ k: String(p.k || ''), v: String(p.v) })),
+      prompt: String(c.prompt || '').trim() === '' ? '' : String(c.prompt),
+      links,
+      images: imgs,
+      cover: cover >= 0 ? cover : 0,
+      focus: { x: clamp01(c.focus && c.focus.x, 0.5), y: clamp01(c.focus && c.focus.y, 0.25) },
+      draft: includeDrafts && c.status !== 'published' ? true : undefined,
+    });
+  }
+
+  const outWorks = works.map((w) => ({
+    id: w.id,
+    name: w.name || '',
+    en: w.en || '',
+    blurb: w.blurb || '',
+    sections: (w.sections || []).filter((s) => String(s.h || '').trim() || String(s.b || '').trim()),
+    draft: includeDrafts && w.status !== 'published' ? true : undefined,
+  }));
+
+  const siteOut = {
+    title: site.title || 'YORU.OC ARCHIVE',
+    intro: site.intro || '',
+    authorName: site.authorName || '',
+    authorBio: site.authorBio || '',
+    xUrl: httpUrl(site.xUrl),
+    draft: includeDrafts ? true : undefined,
+  };
+  fs.writeFileSync(path.join(outDir, 'data', 'site.json'), JSON.stringify({ site: siteOut, works: outWorks, characters: outChars }));
+
+  // 共有画像
+  let ogFile = '';
+  if (base && outChars.length) {
+    const pick = outChars.find((c) => c.id === site.shareCharId && c.images.length) || outChars.find((c) => c.images.length);
+    if (pick) {
+      const im = pick.images[pick.cover] || pick.images[0];
+      ogFile = im.full;
+      fs.copyFileSync(path.join(outDir, im.full), path.join(outDir, 'og.webp'));
+    }
+  }
+
+  const tpl = fs.readFileSync(path.join(templateDir, 'index.html'), 'utf8');
+  const metaFor = (title, desc, url, img) =>
+    [
+      '<title>' + esc(title) + '</title>',
+      '<meta name="description" content="' + esc(desc) + '">',
+      '<meta property="og:type" content="website">',
+      '<meta property="og:site_name" content="' + esc(siteOut.title) + '">',
+      '<meta property="og:title" content="' + esc(title) + '">',
+      '<meta property="og:description" content="' + esc(desc) + '">',
+      url ? '<meta property="og:url" content="' + esc(url) + '">' : '',
+      img ? '<meta property="og:image" content="' + esc(img) + '">' : '',
+      '<meta name="twitter:card" content="' + (img ? 'summary_large_image' : 'summary') + '">',
+      '<meta name="twitter:title" content="' + esc(title) + '">',
+      '<meta name="twitter:description" content="' + esc(desc) + '">',
+      img ? '<meta name="twitter:image" content="' + esc(img) + '">' : '',
+    ].filter(Boolean).join('\n');
+
+  const indexMeta = metaFor(siteOut.title, oneLine(siteOut.intro, 120) || siteOut.title, base, base && ogFile ? base + 'og.webp' : '');
+  fs.writeFileSync(path.join(outDir, 'index.html'), tpl.replace('<!--META-->', indexMeta));
+  fs.copyFileSync(path.join(templateDir, 'style.css'), path.join(outDir, 'style.css'));
+  fs.copyFileSync(path.join(templateDir, 'app.js'), path.join(outDir, 'app.js'));
+  fs.writeFileSync(path.join(outDir, '.nojekyll'), '');
+
+  // キャラ別ページ(Xのプレビュー用)。開くとすぐ本体のキャラ詳細へ移動する。
+  for (const c of outChars) {
+    const dir = path.join(outDir, 'c', c.id);
+    fs.mkdirSync(dir, { recursive: true });
+    const first = c.profile.length ? oneLine(c.profile[0].v, 100) : '';
+    const desc = oneLine(c.title || first || siteOut.intro, 120) || siteOut.title;
+    const img = base && c.images.length ? base + (c.images[c.cover] || c.images[0]).full : '';
+    const meta = metaFor((c.name || 'キャラクター') + ' | ' + siteOut.title, desc, base ? base + 'c/' + c.id + '/' : '', img);
+    const to = '../../#/c/' + c.id;
+    const html =
+      '<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n' +
+      meta + '\n<meta http-equiv="refresh" content="0;url=' + to + '">\n' +
+      '<script>location.replace(' + JSON.stringify(to) + ');</script></head><body><p><a href="' + to + '">' + esc(c.name) + 'のページへ</a></p></body></html>';
+    fs.writeFileSync(path.join(dir, 'index.html'), html);
+  }
+
+  verifyOutput(outDir);
+  return {
+    characters: outChars.length,
+    works: outWorks.length,
+    images: imageCount,
+    skippedDrafts: { characters: skippedChars, works: skippedWorks },
+    warnings,
+  };
+}
+
+function clamp01(v, d) {
+  v = Number(v);
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d;
+}
+
+// 書き出し結果の最終チェック。画像以外の形式や、画像の中の不審なデータがあれば失敗にする。
+function verifyOutput(outDir) {
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  for (const f of walk(outDir)) {
+    const rel = path.relative(outDir, f).split(path.sep).join('/');
+    if (/\.(png|jpe?g|gif|bmp|tiff?|avif|heic)$/i.test(rel)) throw new Error('書き出し結果に元の形式の画像が混ざっています: ' + rel);
+    if (rel.startsWith('images/') || rel === 'og.webp') {
+      if (!rel.endsWith('.webp')) throw new Error('画像フォルダにWebP以外があります: ' + rel);
+      checkWebp(fs.readFileSync(f));
+    }
+  }
+}
+
+module.exports = { build, verifyOutput };

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="token" content="__TOKEN__">
+<title>YORU.OC ARCHIVE 編集</title>
+<link rel="stylesheet" href="/ui/editor.css">
+</head>
+<body>
+<header class="bar">
+  <h1>YORU.OC ARCHIVE <small>編集</small></h1>
+  <span id="state" class="state">読み込み中…</span>
+  <div class="actions">
+    <button id="b-save" class="primary" type="button">保存する</button>
+    <button id="b-prev" type="button">プレビューを開く</button>
+    <button id="b-pub" type="button">公開用に書き出す</button>
+  </div>
+</header>
+<div id="banner" role="alert"></div>
+<div id="progress" role="status" aria-live="polite"></div>
+<nav class="tabs" id="tabs" aria-label="編集メニュー">
+  <button type="button" data-tab="chars">キャラクター</button>
+  <button type="button" data-tab="works">作品</button>
+  <button type="button" data-tab="site">サイト設定</button>
+  <button type="button" data-tab="backup">バックアップ・公開</button>
+</nav>
+<main id="main"></main>
+<dialog id="dlg"></dialog>
+<script src="/ui/editor.js"></script>
+</body>
+</html>
