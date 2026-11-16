@@ -95,6 +95,9 @@ try:
         cover_id = order[2]
         box = page.locator('#cropimg').bounding_box()
         page.mouse.click(box['x'] + box['width'] * 0.7, box['y'] + box['height'] * 0.5)
+        check('切り抜き枠の暗い影が画像の外にはみ出さない', page.evaluate("getComputedStyle(document.querySelector('#cropimg')).overflow") == 'hidden')
+        page.mouse.move(5, 5)
+        check('切り抜き指定後、画面の他の部分が暗くならない', page.evaluate("document.elementFromPoint(300,300) !== null && getComputedStyle(document.querySelector('#cropbox')).boxShadow.indexOf('9999px')>=0 && getComputedStyle(document.querySelector('#cropimg')).overflow==='hidden'"))
         page.click('#b-save'); page.wait_for_function("document.querySelector('#state').textContent.includes('保存しました')")
 
         # --- 下書きキャラB ---
