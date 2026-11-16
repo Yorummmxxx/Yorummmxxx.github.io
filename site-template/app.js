@@ -219,20 +219,70 @@
     } else { renderList(); onList = true; }
   }
 
+  /* ===== 星(まばら・ゆっくり瞬く・まれに流れ星) ===== */
   (function stars() {
     var cv = document.getElementById('stars'), ctx = cv.getContext('2d');
-    function draw() {
-      var dpr = window.devicePixelRatio || 1, w = innerWidth, h = innerHeight;
-      cv.width = w * dpr; cv.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-      var s = 20261115;
-      var r = function () { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
-      var n = Math.round(w * h / 9000);
+    var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var stars = [], W = 0, H = 0, shoot = null, nextShoot = 0, last = 0;
+    function build() {
+      var dpr = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight;
+      cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var s = 20261115, r = function () { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
+      var n = Math.round(W * H / 9000); stars = [];
       for (var i = 0; i < n; i++) {
-        var x = r() * w, y = r() * h, big = r() > 0.93, rad = big ? 1.1 + r() * 0.5 : 0.4 + r() * 0.5, a = big ? 0.55 + r() * 0.3 : 0.2 + r() * 0.4;
-        ctx.beginPath(); ctx.arc(x, y, rad, 0, 7);
-        ctx.fillStyle = (r() > 0.85 ? 'rgba(201,185,138,' : 'rgba(238,234,244,') + a + ')'; ctx.fill();
+        var big = r() > 0.93;
+        stars.push({ x: r() * W, y: r() * H, rad: big ? 1.1 + r() * 0.5 : 0.4 + r() * 0.5, a: big ? 0.55 + r() * 0.3 : 0.2 + r() * 0.4, gold: r() > 0.85,
+          tw: r() < 0.4, ph: r() * 6.283, sp: 6.283 / (6 + r() * 9), amp: 0.45 + r() * 0.35 });
       }
     }
-    draw(); addEventListener('resize', draw);
+    function frame(t) {
+      ctx.clearRect(0, 0, W, H);
+      for (var i = 0; i < stars.length; i++) {
+        var o = stars[i], a = o.a;
+        if (o.tw && !mq.matches) a = o.a * (1 - o.amp + o.amp * (0.5 + 0.5 * Math.sin(t / 1000 * o.sp + o.ph)));
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.rad, 0, 7);
+        ctx.fillStyle = (o.gold ? 'rgba(201,185,138,' : 'rgba(238,234,244,') + a.toFixed(3) + ')'; ctx.fill();
+      }
+      if (shoot) {
+        var p = (t - shoot.t0) / shoot.dur;
+        if (p >= 1) { shoot = null; return; }
+        var e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2, d = shoot.len * e;
+        var x = shoot.x - Math.cos(shoot.ang) * d, y = shoot.y + Math.sin(shoot.ang) * d;
+        var tail = shoot.tail * (1 - Math.abs(p - 0.5) * 1.2), fade = Math.sin(Math.PI * p);
+        var tx = x + Math.cos(shoot.ang) * tail, ty = y - Math.sin(shoot.ang) * tail;
+        var g = ctx.createLinearGradient(x, y, tx, ty);
+        g.addColorStop(0, 'rgba(238,234,244,' + (0.9 * fade) + ')'); g.addColorStop(1, 'rgba(238,234,244,0)');
+        ctx.strokeStyle = g; ctx.lineWidth = 1.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x, y, 1.5, 0, 7); ctx.fillStyle = 'rgba(255,252,240,' + fade + ')'; ctx.fill();
+      }
+    }
+    function launch(t) {
+      shoot = { t0: t, dur: 1300, x: W * (0.55 + Math.random() * 0.4), y: H * (0.05 + Math.random() * 0.3), ang: (18 + Math.random() * 14) * Math.PI / 180,
+        len: Math.min(W, 520) * (0.45 + Math.random() * 0.2), tail: 90 + Math.random() * 50 };
+    }
+    function loop(t) {
+      if (!document.hidden && t - last > 38) {
+        last = t;
+        if (!mq.matches && !shoot && t > nextShoot) { launch(t); nextShoot = t + 45000 + Math.random() * 60000; }
+        frame(t);
+      }
+      requestAnimationFrame(loop);
+    }
+    build(); nextShoot = performance.now() + 12000; frame(0); requestAnimationFrame(loop);
+    addEventListener('resize', function () { build(); frame(performance.now()); });
+  })();
+
+  /* ===== 月の満ち欠け(日付から計算。通信なし) ===== */
+  (function moon() {
+    var el = document.getElementById('moonbar'); if (!el) return;
+    var SYN = 29.530588853, REF = Date.UTC(2000, 0, 6, 18, 14);
+    var names = ['新月', '三日月', '上弦の月', '十三夜ごろ', '満月', '十八夜ごろ', '下弦の月', '有明の月'];
+    var age = ((Date.now() - REF) / 86400000) % SYN; if (age < 0) age += SYN;
+    var p = age / SYN, R = 9, c = 10, k = Math.cos(2 * Math.PI * p), rx = Math.abs(k) * R, wax = p < 0.5;
+    var s1 = wax ? 1 : 0, s2 = wax ? (k > 0 ? 0 : 1) : (k > 0 ? 1 : 0);
+    var lit = 'M' + c + ' ' + (c - R) + 'A' + R + ' ' + R + ' 0 0 ' + s1 + ' ' + c + ' ' + (c + R) + 'A' + rx.toFixed(2) + ' ' + R + ' 0 0 ' + s2 + ' ' + c + ' ' + (c - R) + 'Z';
+    var nm = names[Math.floor(((p + 1 / 16) % 1) * 8)];
+    el.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#1b1830" stroke="rgba(201,185,138,.55)" stroke-width=".8"/><path d="' + lit + '" fill="#EEEAF4" opacity=".92"/></svg>' +
+      '<span>MOON <b>' + nm + '</b> ・ 月齢 ' + age.toFixed(1) + '</span>';
   })();
 })();
