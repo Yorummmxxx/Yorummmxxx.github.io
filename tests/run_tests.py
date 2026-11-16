@@ -284,6 +284,7 @@ try:
             ctx = br.new_context(viewport={'width': 1280, 'height': 900}); pg = ctx.new_page()
             pg.goto('http://127.0.0.1:4312/'); pg.wait_for_function("document.querySelector('#state').textContent.includes('保存済み')")
             check('復元前の別フォルダは空', pg.locator('.item').count() == 0)
+            check('データのないフォルダで開くと、保存場所つきの注意が出る', 'まだ保存データがありません' in pg.inner_text('#banner') and 'projB' in pg.inner_text('#banner'), pg.inner_text('#banner')[:80])
             pg.click('[data-tab=backup]'); pg.set_input_files('#restoreIn', zpath); pg.wait_for_selector('dialog[open]')
             pg.click('dialog button[value=yes]'); pg.wait_for_selector('#banner .ok', timeout=15000)
             pg.click('[data-tab=chars]'); pg.wait_for_selector('.item')
@@ -299,6 +300,7 @@ try:
 
     # ===== Git: 公開してはいけないものが追跡対象に入らない =====
     g = lambda *a: subprocess.run(['git'] + list(a), cwd=projA, capture_output=True, text=True)
+    check('起動用.batがWindows形式(CRLF・ASCIIのみ)', (lambda b: b'\r\n' in b and b'\n' not in b.replace(b'\r\n', b'') and all(c < 128 for c in b))(open(os.path.join(PROJ, '編集を始める.bat'), 'rb').read()))
     g('init', '-q'); g('add', '-A')
     tracked = g('ls-files').stdout.split('\n')
     check('Git: private フォルダ(下書き・画像・バックアップ)は追跡されない', not any(t.startswith('private/') for t in tracked) and any(t.startswith('docs/') for t in tracked))

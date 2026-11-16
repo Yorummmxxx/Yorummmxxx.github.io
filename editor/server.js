@@ -203,7 +203,7 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/api/')) {
       if (req.headers['x-editor-token'] !== TOKEN) return json(res, 403, { ok: false, error: '認証に失敗しました。編集画面を開き直してください' });
 
-      if (p === '/api/data' && req.method === 'GET') return json(res, 200, { ok: true, data: readData() });
+      if (p === '/api/data' && req.method === 'GET') return json(res, 200, { ok: true, data: readData(), where: PRIV, fresh: !fs.existsSync(DATA) });
       if (p === '/api/data' && req.method === 'PUT') {
         const d = JSON.parse((await readBody(req, 8 * 1024 * 1024)).toString('utf8'));
         saveData(d);
@@ -272,6 +272,7 @@ function listen(n, tries) {
     console.log('');
     console.log('  YORU.OC ARCHIVE 編集ツールを起動しました');
     console.log('  ブラウザで開く: ' + u);
+    console.log('  データの保存場所: ' + PRIV + (fs.existsSync(DATA) ? '' : '  (まだデータがありません)'));
     console.log('  (このウィンドウを閉じると編集ツールが終わります)');
     console.log('');
     if (!process.env.NO_OPEN) {

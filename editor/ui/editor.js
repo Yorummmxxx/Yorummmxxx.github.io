@@ -3,7 +3,7 @@
   var TOKEN = document.querySelector('meta[name=token]').content;
   var LS = 'yoru-oc-unsaved-v1';
   var TEMPLATE = ['NAME / 名前', 'GENDER / 性別', 'AGE / 年齢', 'HEIGHT / 身長', 'APPEARANCE / 外見', 'PERSONALITY / 性格', 'DETAIL / 詳細'];
-  var D = null, dirty = false, tab = 'chars', selWork = '', selChar = '', working = false, lsOffer = null;
+  var D = null, WHERE = '', dirty = false, tab = 'chars', selWork = '', selChar = '', working = false, lsOffer = null;
   var main = document.getElementById('main');
 
   function $(s, r) { return (r || document).querySelector(s); }
@@ -68,9 +68,10 @@
   }
   function load() {
     return api('/api/data').then(function (j) {
-      D = fill(j.data); dirty = false;
+      D = fill(j.data); dirty = false; WHERE = j.where || '';
       selChar = D.characters[0] ? D.characters[0].id : ''; selWork = D.works[0] ? D.works[0].id : '';
       updateState(); render();
+      if (j.fresh) banner('このフォルダにはまだ保存データがありません(保存場所: ' + WHERE + ')。以前のデータがある場合は、別のフォルダを開いている可能性があります。古いフォルダの private フォルダをここへコピーするか、「バックアップ・公開」タブの「バックアップから復元」で戻してください。', 'warn');
       try {
         var raw = localStorage.getItem(LS);
         if (raw) {
@@ -299,7 +300,7 @@
   function backupHTML() {
     var pubC = D.characters.filter(function (c) { return c.status === 'published'; }).length;
     return '<div class="card"><h2>公開する(いちばん大事な手順)</h2><ol><li>「保存する」を押す</li><li>「プレビューを開く」で見た目を確認する</li><li>「公開用に書き出す」を押す</li><li>GitHub Desktop を開き、「Commit to main」→「Push origin」を押す</li></ol>' +
-      '<p class="hint">いま公開対象: キャラ ' + pubC + ' 人 / 下書き ' + (D.characters.length - pubC) + ' 人(下書きは書き出されません)。公開済みの内容はGitHubの履歴に残ります。</p></div>' +
+      '<p class="hint">データの保存場所: <code>' + esc(WHERE) + '</code></p><p class="hint">いま公開対象: キャラ ' + pubC + ' 人 / 下書き ' + (D.characters.length - pubC) + ' 人(下書きは書き出されません)。公開済みの内容はGitHubの履歴に残ります。</p></div>' +
       '<div class="card"><h2>バックアップ</h2><p class="hint">文章と画像をまとめた1つのzipファイルを書き出します。別のPCに移すときや、念のための保管に使います。このツールは別の端末と自動では同期されません。</p>' +
       '<button type="button" class="primary" data-act="backup">バックアップを書き出す</button></div>' +
       '<div class="card"><h2>バックアップから復元</h2><p class="hint">書き出したzipファイルを選ぶと、文章と画像が戻ります。復元の直前の状態は自動で別に保管されます。</p>' +
