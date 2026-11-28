@@ -51,10 +51,21 @@ function validateData(d) {
   if (!d || typeof d !== 'object' || !Array.isArray(d.works) || !Array.isArray(d.characters) || typeof d.site !== 'object') {
     throw new Error('データの形が正しくありません');
   }
+  const cv = d.site && d.site.cover;
+  if (cv && cv.image && !/^[a-f0-9]{8,32}$/.test(cv.image)) throw new Error('ホーム画像のIDが正しくありません');
   for (const c of d.characters) {
     if (!c.id || !/^[a-z0-9-]+$/i.test(c.id)) throw new Error('キャラのIDが正しくありません');
     if ((c.images || []).length > 20) throw new Error('「' + c.name + '」の画像が20枚を超えています');
     for (const im of c.images || []) if (!/^[a-f0-9]{8,32}$/.test(im.id)) throw new Error('画像のIDが正しくありません');
+    if (c.icon && !/^[a-f0-9]{8,32}$/.test(c.icon)) throw new Error('ミニアイコンのIDが正しくありません');
+    if (c.prompts !== undefined && !Array.isArray(c.prompts)) throw new Error('プロンプトの形が正しくありません');
+    if (c.secret) {
+      if (typeof c.secret !== 'object') throw new Error('隠しページの形が正しくありません');
+      if (c.secret.bg && !/^[a-f0-9]{8,32}$/.test(c.secret.bg)) throw new Error('隠しページの背景画像のIDが正しくありません');
+      if (c.secret.images !== undefined && !Array.isArray(c.secret.images)) throw new Error('隠しページの画像の形が正しくありません');
+      if ((c.secret.images || []).length > 20) throw new Error('「' + c.name + '」の隠しページの画像が20枚を超えています');
+      for (const im of c.secret.images || []) if (!/^[a-f0-9]{8,32}$/.test(im.id)) throw new Error('隠しページの画像のIDが正しくありません');
+    }
   }
   for (const w of d.works) if (!w.id || !/^[a-z0-9-]+$/i.test(w.id)) throw new Error('作品のIDが正しくありません');
 }
@@ -133,7 +144,15 @@ function backupZip() {
   const files = [{ name: 'data.json', data: fs.readFileSync(DATA) }];
   const d = readData();
   const used = new Set();
-  for (const c of d.characters) for (const im of c.images || []) { used.add(im.id + '-full.webp'); used.add(im.id + '-thumb.webp'); }
+  if (d.site && d.site.cover && /^[a-f0-9]{8,32}$/.test(d.site.cover.image || '')) used.add(d.site.cover.image + '-cover.webp');
+  for (const c of d.characters) {
+    for (const im of c.images || []) { used.add(im.id + '-full.webp'); used.add(im.id + '-thumb.webp'); }
+    if (c.icon && /^[a-f0-9]{8,32}$/.test(c.icon)) used.add(c.icon + '-icon.webp');
+    if (c.secret) {
+      if (/^[a-f0-9]{8,32}$/.test(c.secret.bg || '')) used.add(c.secret.bg + '-cover.webp');
+      for (const im of c.secret.images || []) { used.add(im.id + '-full.webp'); used.add(im.id + '-thumb.webp'); }
+    }
+  }
   for (const f of used) {
     const p = path.join(IMGS, f);
     if (fs.existsSync(p)) files.push({ name: 'images/' + f, data: fs.readFileSync(p) });
@@ -189,7 +208,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p.startsWith('/img/')) {
       const name = p.slice(5);
-      if (!/^[a-f0-9]{8,32}-(full|thumb)\.webp$/.test(name)) return send(res, 404, 'Not found');
+      if (!/^[a-f0-9]{8,32}-(full|thumb|icon|cover)\.webp$/.test(name)) return send(res, 404, 'Not found');
       return serveFile(res, path.join(IMGS, name));
     }
     if (p.startsWith('/preview')) {
@@ -211,7 +230,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/image' && req.method === 'POST') {
         const name = url.searchParams.get('name') || '';
-        if (!/^[a-f0-9]{8,32}-(full|thumb)\.webp$/.test(name)) return json(res, 400, { ok: false, error: '画像名が正しくありません' });
+        if (!/^[a-f0-9]{8,32}-(full|thumb|icon|cover)\.webp$/.test(name)) return json(res, 400, { ok: false, error: '画像名が正しくありません' });
         const buf = await readBody(req, 25 * 1024 * 1024);
         const info = checkWebp(buf);
         fs.writeFileSync(path.join(IMGS, name), buf);
@@ -238,7 +257,7 @@ const server = http.createServer(async (req, res) => {
         const imgs = [];
         for (const f of files) {
           if (f.name === 'data.json') continue;
-          const m = /^images\/([a-f0-9]{8,32}-(full|thumb)\.webp)$/.exec(f.name);
+          const m = /^images\/([a-f0-9]{8,32}-(full|thumb|icon|cover)\.webp)$/.exec(f.name);
           if (!m) throw new Error('想定外のファイルが入っています: ' + f.name);
           checkWebp(f.data);
           imgs.push({ name: m[1], data: f.data });

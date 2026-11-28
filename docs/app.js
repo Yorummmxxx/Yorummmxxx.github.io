@@ -2,7 +2,9 @@
   'use strict';
   var app = document.getElementById('app');
   var D = null;
-  var state = { work: 'all', q: '' };
+  var state = { work: 'all', q: '', view: 'chart', cp: 0, flip: 0 };
+  try { var sv = localStorage.getItem('yoru-oc-view'); if (sv === 'list' || sv === 'chart') state.view = sv; } catch (e) { /* 保存できなくても続行 */ }
+  var PGS = null;
   var onList = false, listScroll = 0, route0 = '', cameFrom = '';
   var cur = null, idx = 0, lastFocus = null;
 
@@ -64,18 +66,176 @@
       (x ? '<p><a href="' + esc(x) + '" target="_blank" rel="noopener noreferrer">Xはこちら</a></p>' : '') + '</div>';
   }
 
+
+  /* ===== 月(日付から計算。通信なし) ===== */
+  var SYN = 29.530588853, REF = Date.UTC(2000, 0, 6, 18, 14);
+  var MN = ['新月', '三日月', '上弦の月', '十三夜ごろ', '満月', '十八夜ごろ', '下弦の月', '有明の月'];
+  function moonAt(ms) {
+    var a = ((ms - REF) / 86400000) % SYN; if (a < 0) a += SYN;
+    var p = a / SYN, R = 9, c = 10, k = Math.cos(2 * Math.PI * p), rx = Math.abs(k) * R, wax = p < 0.5;
+    var s1 = wax ? 1 : 0, s2 = wax ? (k > 0 ? 0 : 1) : (k > 0 ? 1 : 0);
+    var lit = 'M' + c + ' ' + (c - R) + 'A' + R + ' ' + R + ' 0 0 ' + s1 + ' ' + c + ' ' + (c + R) + 'A' + rx.toFixed(2) + ' ' + R + ' 0 0 ' + s2 + ' ' + c + ' ' + (c - R) + 'Z';
+    return { age: a, name: MN[Math.floor(((p + 1 / 16) % 1) * 8)],
+      svg: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#1b1830" stroke="rgba(201,185,138,.55)" stroke-width=".8"/><path d="' + lit + '" fill="#EEEAF4" opacity=".92"/></svg>' };
+  }
+  function dayMs(s) { var p = s.split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2], 12); }
+
+  /* ===== 星図 ===== */
+  function hash(str) { var h = 2166136261; str = String(str); for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h >>> 0; }
+  function rnd(seed) { var q = seed >>> 0; return function () { q = (q * 1664525 + 1013904223) % 4294967296; return q / 4294967296; }; }
+  function pages() {
+    if (PGS) return PGS;
+    var out = [];
+    D.works.forEach(function (w) {
+      var cs = D.characters.filter(function (c) { return c.work === w.id; });
+      if (cs.length) out.push({ id: w.id, name: w.name, en: w.en || '', style: w.style === 'dust' ? 'dust' : 'constellation', chars: cs });
+    });
+    var none = D.characters.filter(function (c) { return !c.work; });
+    if (none.length) out.push({ id: '_none', name: D.works.length ? 'その他' : 'キャラクター', en: 'STARDUST', style: 'dust', chars: none });
+    PGS = out; return out;
+  }
+  function flat() { var a = []; pages().forEach(function (p) { p.chars.forEach(function (c) { a.push(c); }); }); return a; }
+  function pageOf(c) { var P = pages(); for (var i = 0; i < P.length; i++) if (P[i].chars.indexOf(c) >= 0) return i; return 0; }
+  var SHAPES = {
+    1: [{ p: [[0, 0]], l: [] }],
+    2: [{ p: [[-.6, .3], [.55, -.3]], l: [[0, 1]] }, { p: [[-.45, -.45], [.4, .5]], l: [[0, 1]] }, { p: [[-.1, -.55], [.1, .5]], l: [[0, 1]] }],
+    3: [{ p: [[-.55, .4], [.55, .4], [0, -.5]], l: [[0, 1], [1, 2], [2, 0]] }, { p: [[-.65, -.3], [0, .35], [.65, -.5]], l: [[0, 1], [1, 2]] }, { p: [[-.5, -.5], [-.5, .4], [.55, .5]], l: [[0, 1], [1, 2]] }, { p: [[-.6, .05], [.05, -.15], [.6, .45]], l: [[0, 1], [1, 2]] }],
+    4: [{ p: [[-.7, -.2], [-.35, .35], [.1, -.3], [.6, .3]], l: [[0, 1], [1, 2], [2, 3]] }, { p: [[0, -.6], [.55, 0], [0, .6], [-.55, 0]], l: [[0, 1], [1, 2], [2, 3], [3, 0]] }, { p: [[-.55, -.4], [.55, -.4], [0, -.05], [0, .55]], l: [[0, 2], [1, 2], [2, 3]] }, { p: [[-.6, .3], [-.1, .15], [.15, -.5], [.6, -.1]], l: [[0, 1], [1, 2], [2, 3], [3, 1]] }],
+    5: [{ p: [[-.7, .1], [-.3, -.2], [.1, .05], [.4, -.4], [.7, .3]], l: [[0, 1], [1, 2], [2, 3], [3, 4]] }, { p: [[0, -.6], [.6, -.1], [.35, .55], [-.35, .55], [-.6, -.1]], l: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0]] }, { p: [[0, .5], [0, 0], [-.5, -.45], [.5, -.45], [.05, -.6]], l: [[0, 1], [1, 2], [1, 3], [1, 4]] }, { p: [[-.6, .45], [-.2, .1], [.2, .3], [.5, -.1], [.1, -.5]], l: [[0, 1], [1, 2], [2, 3], [3, 4], [1, 4]] }]
+  };
+  function layoutPage(pi) {
+    var P = pages(), pg = P[pi], n = pg.chars.length, r = rnd(hash(pg.id) + n * 31), c = [], lines = [], e = [], lab = [400, 150];
+    if (pg.style === 'dust') {
+      var sc = n > 6 ? 205 : 150;
+      for (var k = 0; k < n; k++) { var rr = 64 + Math.sqrt((k + .5) / n) * sc, th = k * 2.39996 + r() * .6; c.push([400 + Math.cos(th) * rr, 400 + Math.sin(th) * rr]); }
+      if (n > 5) lab = [400, 92];
+      return { c: c, l: [], e: [], lab: lab, dust: true };
+    }
+    var occ = 0; for (var i = 0; i < pi; i++) if (P[i].style !== 'dust' && P[i].chars.length === n) occ++;
+    var pts, Ls, S = n <= 2 ? 230 : 250;
+    if (SHAPES[n]) { var T = SHAPES[n][occ % SHAPES[n].length]; pts = T.p; Ls = T.l; }
+    else {
+      pts = []; var t = 0;
+      while (pts.length < n && t++ < 4000) { var q = [(r() * 2 - 1) * .85, (r() * 2 - 1) * .7]; if (pts.every(function (o) { return Math.hypot(o[0] - q[0], o[1] - q[1]) > (n > 7 ? .36 : .45); })) pts.push(q); }
+      while (pts.length < n) pts.push([(r() * 2 - 1) * .85, (r() * 2 - 1) * .7]);
+      Ls = []; var inn = [0];
+      while (inn.length < n) {
+        var b = null;
+        for (var a = 0; a < inn.length; a++) for (var j = 0; j < n; j++) if (inn.indexOf(j) < 0) { var d = Math.hypot(pts[inn[a]][0] - pts[j][0], pts[inn[a]][1] - pts[j][1]); if (!b || d < b[0]) b = [d, inn[a], j]; }
+        Ls.push([b[1], b[2]]); inn.push(b[2]);
+      }
+    }
+    var mx = r() < .5 ? -1 : 1, ang = (r() * 2 - 1) * (n >= 6 ? 0 : .28), co = Math.cos(ang), si = Math.sin(ang);
+    c = pts.map(function (p) { var x = p[0] * mx; return [400 + (x * co - p[1] * si) * S, 400 + (x * si + p[1] * co) * S * .95]; });
+    var tries = 0;
+    while (e.length < 4 && tries++ < 300) {
+      var aa = r() * 6.283, dd = 150 + r() * 190, qq = [400 + Math.cos(aa) * dd, 400 + Math.sin(aa) * dd];
+      if (c.every(function (o) { return Math.hypot(o[0] - qq[0], o[1] - qq[1]) > 110; })) e.push(qq);
+    }
+    return { c: c, l: Ls, e: e, lab: lab, dust: false };
+  }
+  function faceHTML(c) {
+    var f = c.focus || { x: 0.5, y: 0.25 };
+    if (c.icon) return '<img loading="lazy" decoding="async" src="' + esc(c.icon) + '" alt="">';
+    var im = c.images[c.cover] || c.images[0];
+    return im ? '<img loading="lazy" decoding="async" src="' + esc(im.thumb) + '" style="object-position:' + (f.x * 100).toFixed(1) + '% ' + (f.y * 100).toFixed(1) + '%" alt="">' : '';
+  }
+  function chartHTML() {
+    var P = pages();
+    if (!P.length) return '<div class="empty"><p>まだキャラクターがいません。</p></div>';
+    if (state.cp >= P.length || state.cp < 0) state.cp = 0;
+    var pg = P[state.cp], L = layoutPage(state.cp), s = '';
+    s += '<defs><radialGradient id="gl"><stop offset="0" stop-color="#F2E7BC" stop-opacity=".85"/><stop offset="1" stop-color="#F2E7BC" stop-opacity="0"/></radialGradient></defs>';
+    s += '<circle cx="400" cy="400" r="390" fill="rgba(11,13,23,.5)" stroke="rgba(201,185,138,.5)"/><circle cx="400" cy="400" r="352" fill="none" stroke="rgba(188,165,216,.16)"/>';
+    for (var i = 0; i < 72; i++) {
+      var a = i * 5 * Math.PI / 180, len = i % 6 === 0 ? 16 : (i % 2 === 0 ? 9 : 5);
+      s += '<line x1="' + (400 + Math.sin(a) * 390).toFixed(1) + '" y1="' + (400 - Math.cos(a) * 390).toFixed(1) + '" x2="' + (400 + Math.sin(a) * (390 - len)).toFixed(1) + '" y2="' + (400 - Math.cos(a) * (390 - len)).toFixed(1) + '" stroke="rgba(201,185,138,.5)"/>';
+    }
+    ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach(function (t, k) {
+      var b = k * 30 * Math.PI / 180;
+      s += '<text class="num" x="' + (400 + Math.sin(b) * 369).toFixed(1) + '" y="' + (400 - Math.cos(b) * 369 + 4).toFixed(1) + '" text-anchor="middle">' + t + '</text>';
+    });
+    var q = 20261115, r = function () { q = (q * 1664525 + 1013904223) % 4294967296; return q / 4294967296; };
+    for (var m = 0; m < 110; m++) {
+      var aa = r() * 6.283, dd = Math.sqrt(r()) * 335;
+      s += '<circle cx="' + (400 + Math.cos(aa) * dd).toFixed(1) + '" cy="' + (400 + Math.sin(aa) * dd).toFixed(1) + '" r="' + (.5 + r() * .9).toFixed(2) + '" fill="#EEEAF4" opacity="' + (.25 + r() * .4).toFixed(2) + '"' + (r() < .3 ? ' class="twk" style="animation-duration:' + (3 + r() * 5).toFixed(1) + 's;animation-delay:-' + (r() * 6).toFixed(1) + 's"' : '') + '/>';
+    }
+    L.l.forEach(function (ln) {
+      var A = L.c[ln[0]], B = L.c[ln[1]];
+      s += '<line x1="' + A[0].toFixed(1) + '" y1="' + A[1].toFixed(1) + '" x2="' + B[0].toFixed(1) + '" y2="' + B[1].toFixed(1) + '" stroke="rgba(201,185,138,.42)" stroke-width="1"/>';
+    });
+    L.e.forEach(function (o) { s += '<circle cx="' + o[0].toFixed(1) + '" cy="' + o[1].toFixed(1) + '" r="2.6" fill="#cfc6e6" opacity=".85"/>'; });
+    s += '<text class="wl" x="' + L.lab[0] + '" y="' + L.lab[1] + '" text-anchor="middle">' + esc(pg.name) + '</text>' +
+      (pg.en ? '<text class="we" x="' + L.lab[0] + '" y="' + (L.lab[1] + 16) + '" text-anchor="middle">' + esc(String(pg.en).toUpperCase()) + '</text>' : '');
+    pg.chars.forEach(function (c, k) {
+      var pt = L.c[k];
+      s += '<a class="cs" href="#/c/' + esc(c.id) + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name) + '(' + esc(pg.name) + ')の観測日誌を開く" transform="translate(' + pt[0].toFixed(1) + ' ' + pt[1].toFixed(1) + ')">' +
+        '<circle r="30" fill="transparent"/><circle r="24" fill="url(#gl)"/><circle class="ring" r="15"/><circle r="6.5" fill="#F2E7BC"/><path d="M0-13V13M-13 0H13" stroke="#F2E7BC" stroke-width=".8" opacity=".7"/><text y="34" text-anchor="middle">' + esc(c.name) + '</text></a>';
+    });
+    var many = P.length > 1;
+    var nav = many ? '<div class="cnav"><button type="button" id="cprev" aria-label="前の星図">‹</button><div class="ctitle"><small>CHART ' + (state.cp + 1) + ' / ' + P.length + '</small><b>' + esc(pg.name) + '</b></div><button type="button" id="cnext" aria-label="次の星図">›</button></div>' : '';
+    var dots = many ? '<div class="cdots" role="group" aria-label="星図の切り替え">' + P.map(function (_, k) { return '<button type="button" class="cdot' + (k === state.cp ? ' on' : '') + '" data-c="' + k + '" aria-label="' + (k + 1) + '枚目の星図(' + esc(P[k].name) + ')"></button>'; }).join('') + '</div>' : '';
+    var fl = state.flip ? ' cflip" style="--dx:' + (state.flip * 30) + 'px' : '';
+    state.flip = 0;
+    var roster = '<section class="roster" aria-label="キャラクター一覧"><h3 class="rh">RESIDENTS<span>星をタップするか、アイコンを選ぶと日誌が開きます</span></h3><div class="rwrap">' +
+      P.map(function (g, k) {
+        return '<div class="rgrp' + (k === state.cp ? '' : ' off') + '"><div class="rl">' + esc(g.name) + '</div><div class="rrow">' +
+          g.chars.map(function (c) { return '<a class="ico" href="#/c/' + esc(c.id) + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name) + '(' + esc(g.name) + ')"><span class="face">' + faceHTML(c) + '</span><span class="nmx">' + esc(c.name) + '</span></a>'; }).join('') + '</div></div>';
+      }).join('') + '</div></section>';
+    return nav + '<div class="chartwrap' + fl + '"><svg id="chart" viewBox="0 0 800 800" role="group" aria-label="星図(' + esc(pg.name) + ')">' + s + '</svg></div>' + dots + roster;
+  }
+  function goChart(n, dir) {
+    var N = pages().length; if (N < 2) return;
+    state.cp = (n + N) % N; state.flip = dir || 1; listScroll = window.scrollY; renderList(); onList = true;
+  }
+  function bindChart() {
+    var pv = document.getElementById('cprev'), nx = document.getElementById('cnext');
+    if (pv) {
+      pv.onclick = function () { goChart(state.cp - 1, -1); };
+      nx.onclick = function () { goChart(state.cp + 1, 1); };
+      Array.prototype.forEach.call(document.querySelectorAll('.cdot'), function (b) { b.onclick = function () { var t = Number(b.getAttribute('data-c')); if (t !== state.cp) goChart(t, t > state.cp ? 1 : -1); }; });
+      var cw = document.querySelector('.chartwrap'), x0 = null;
+      cw.onpointerdown = function (e) { x0 = e.clientX; };
+      cw.onpointerup = function (e) { if (x0 === null) return; var dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 70) goChart(state.cp + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1); };
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('.ico'), function (b) {
+      var g = function () { return document.querySelector('.cs[data-id="' + b.getAttribute('data-id') + '"]'); };
+      b.onpointerenter = function () { var x = g(); if (x) x.classList.add('hl'); };
+      b.onpointerleave = function () { var x = g(); if (x) x.classList.remove('hl'); };
+      b.onfocus = b.onpointerenter; b.onblur = b.onpointerleave;
+    });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!onList || state.view !== 'chart' || !D || document.getElementById('lb').classList.contains('on')) return;
+    var t = e.target && e.target.tagName; if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT') return;
+    if (e.key === 'ArrowRight') goChart(state.cp + 1, 1);
+    if (e.key === 'ArrowLeft') goChart(state.cp - 1, -1);
+  });
+
   function renderList() {
     setNav('all'); setTitle('');
     var hasNone = D.characters.some(function (c) { return !c.work; });
     var chips = '<button class="chip" data-w="all">すべて</button>' +
       D.works.map(function (w) { return '<button class="chip" data-w="' + esc(w.id) + '">' + esc(w.name) + '</button>'; }).join('') +
       (hasNone && D.works.length ? '<button class="chip" data-w="none">その他</button>' : '');
-    app.innerHTML = (D.site.intro ? '<p class="intro">' + esc(D.site.intro) + '</p>' : '') +
+    var vt = '<div class="vtoggle" role="group" aria-label="表示の切り替え"><button type="button" data-v="chart" aria-pressed="' + (state.view === 'chart') + '">星図</button><button type="button" data-v="list" aria-pressed="' + (state.view === 'list') + '">一覧</button></div>';
+    var tail = (D.works.length ? '<h2 class="sec-title">WORLDS</h2><div class="works">' + worksHTML() + '</div>' : '') + '<h2 class="sec-title">ABOUT</h2>' + aboutHTML();
+    var intro = D.site.intro ? '<p class="intro">' + esc(D.site.intro) + '</p>' : '';
+    var setView = function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.vtoggle button'), function (b) {
+        b.onclick = function () { state.view = b.getAttribute('data-v'); try { localStorage.setItem('yoru-oc-view', state.view); } catch (e) { /* 無視 */ } listScroll = 0; renderList(); onList = true; };
+      });
+    };
+    if (state.view === 'chart') {
+      app.innerHTML = intro + vt + '<div class="chartarea">' + chartHTML() + '</div>' + tail;
+      setView(); bindChart(); window.scrollTo(0, listScroll);
+      return;
+    }
+    app.innerHTML = intro + vt +
       '<div class="controls"><div class="chips" role="group" aria-label="作品で絞り込み">' + chips + '</div>' +
       '<div class="search"><input id="q" type="search" placeholder="キャラ名で検索" aria-label="キャラ名で検索" value="' + esc(state.q) + '"><span class="count" id="cnt"></span></div></div>' +
-      '<div id="res"></div>' +
-      (D.works.length ? '<h2 class="sec-title">WORLDS</h2><div class="works">' + worksHTML() + '</div>' : '') +
-      '<h2 class="sec-title">ABOUT</h2>' + aboutHTML();
+      '<div id="res"></div>' + tail;
+    setView();
     var apply = function () {
       Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (c) { c.setAttribute('aria-pressed', c.getAttribute('data-w') === state.work); });
       var q = state.q.trim().toLowerCase();
@@ -122,19 +282,33 @@
     if (!c) { location.replace('#/'); return; }
     setNav('all'); setTitle(c.name);
     cur = c; idx = 0;
+    var all = flat(), pos = all.indexOf(c), P = pages(), pgi = pageOf(c);
+    state.cp = pgi;
     var many = c.images.length > 1;
     var wn = c.work ? wname(c.work) : '';
-    app.innerHTML = '<button class="back" id="bk" type="button">‹ 一覧へ</button>' +
-      '<div class="detail"><div class="gal"><div class="stage">' +
+    var no = String(pos + 1).padStart(2, '0');
+    var m = c.observed ? moonAt(dayMs(c.observed)) : null;
+    var prompts = (c.prompts || []).map(function (q, i) {
+      return '<details class="prompt"><summary>' + esc(q.label) + ' <span class="pl">/ PROMPT</span></summary><div class="body"><pre>' + esc(q.body) + '</pre>' +
+        '<button class="copy" type="button" data-pi="' + i + '">コピー</button><span class="status" role="status" aria-live="polite"></span></div></details>';
+    }).join('');
+    var prevC = pos > 0 ? all[pos - 1] : null, nextC = pos < all.length - 1 ? all[pos + 1] : null;
+    var jnav = all.length > 1 ? '<div class="jnav"><a class="jb' + (prevC ? '' : ' dis') + '"' + (prevC ? ' href="#/c/' + esc(prevC.id) + '"' : ' aria-disabled="true"') + '>‹ 前のページ</a><span>' + (pos + 1) + ' / ' + all.length + '</span>' +
+      '<a class="jb' + (nextC ? '' : ' dis') + '"' + (nextC ? ' href="#/c/' + esc(nextC.id) + '"' : ' aria-disabled="true"') + '>次のページ ›</a></div>' : '';
+    app.innerHTML = '<button class="back" id="bk" type="button">‹ ' + (state.view === 'chart' ? '星図へ戻る' : '一覧へ戻る') + '</button>' +
+      '<div class="jbook"><div class="gal"><div class="stage">' +
       (c.images.length ? '<button class="zoom" id="zm" type="button" aria-label="画像を拡大"><img id="im" alt=""></button>' : '<span class="count">画像はまだありません</span>') + '</div>' +
-      (many ? '<div class="pager"><button id="pv" type="button" aria-label="前の画像">‹ 前へ</button><span id="pn"></span><button id="nx" type="button" aria-label="次の画像">次へ ›</button></div>' : (c.images.length ? '<div class="pager"><span id="pn"></span></div>' : '')) + '</div>' +
-      '<div><div class="crumb"><a href="#/">ARCHIVE</a>' + (wn ? ' <span aria-hidden="true">›</span> <a href="#/w/' + esc(c.work) + '">' + esc(wn) + '</a>' : '') + '</div>' +
+      (many ? '<div class="pager"><button id="pv" type="button" aria-label="前の画像">‹ 前へ</button><span id="pn"></span><button id="nx" type="button" aria-label="次の画像">次へ ›</button></div>' : (c.images.length ? '<div class="pager"><span id="pn"></span></div>' : '')) +
+      '<div class="cap">FIG.' + no + (wn ? ' ・ ' + esc(wn) : '') + '</div></div>' +
+      '<div class="jr"><div class="obs">OBS. No.' + no + (c.observed ? ' ・ 観測日 ' + esc(c.observed.replace(/-/g, '.')) : '') + '</div>' +
+      '<div class="crumb"><a href="#/">ARCHIVE</a>' + (wn ? ' <span aria-hidden="true">›</span> <a href="#/w/' + esc(c.work) + '">' + esc(wn) + '</a>' : '') + '</div>' +
       '<h2 class="dname">' + esc(c.name) + (c.draft ? '<span class="badge">下書き</span>' : '') + '</h2>' +
       (c.en ? '<div class="den">' + esc(c.en) + '</div>' : '') + (c.title ? '<p class="dtitle">' + esc(c.title) + '</p>' : '') +
+      (m ? '<div class="mn">' + m.svg + '<span>観測した夜の月 <b>' + m.name + '</b> ・ 月齢 ' + m.age.toFixed(1) + '</span></div>' : '') +
       (c.profile.length ? '<dl class="prof">' + c.profile.map(function (p) { return '<div class="row">' + (p.k ? '<dt>' + esc(p.k) + '</dt>' : '') + '<dd>' + esc(p.v) + '</dd></div>'; }).join('') + '</dl>' : '') +
-      (c.prompt ? '<details class="prompt"><summary>CHARACTER PROMPT / キャラプロンプト</summary><div class="body"><pre id="pt">' + esc(c.prompt) + '</pre><button class="copy" id="cp" type="button">コピー</button><span class="status" id="st" role="status" aria-live="polite"></span></div></details>' : '') +
+      prompts +
       '<div class="links">' + c.links.map(function (l) { return '<a href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener noreferrer">' + esc(l.label) + ' ↗</a>'; }).join('') +
-      '<button id="cu" type="button">このキャラのURLをコピー</button><span class="status" id="cus" role="status" aria-live="polite"></span></div></div></div>';
+      '<button id="cu" type="button">このキャラのURLをコピー</button><span class="status" id="cus" role="status" aria-live="polite"></span></div></div></div>' + jnav;
     var show = function () {
       var im = document.getElementById('im');
       if (im) { im.src = c.images[idx].full; im.alt = c.name + ' ' + (idx + 1); }
@@ -148,12 +322,67 @@
     document.getElementById('bk').onclick = goBack;
     var zm = document.getElementById('zm');
     if (zm) zm.onclick = function (e) { openLb(e.currentTarget); };
-    var cp = document.getElementById('cp');
-    if (cp) cp.onclick = function () { copyText(c.prompt, document.getElementById('st'), 'コピーしました', 'コピーできませんでした。本文を長押しして選択してください'); };
+    Array.prototype.forEach.call(document.querySelectorAll('.prompt .copy'), function (b) {
+      b.onclick = function () { copyText(c.prompts[Number(b.getAttribute('data-pi'))].body, b.nextElementSibling, 'コピーしました', 'コピーできませんでした。本文を長押しして選択してください'); };
+    });
     document.getElementById('cu').onclick = function () {
       var u = new URL('c/' + c.id + '/', document.baseURI).href;
       copyText(u, document.getElementById('cus'), 'URLをコピーしました', 'コピーできませんでした: ' + u);
     };
+    applySecretLayer(c, true);
+    window.scrollTo(0, 0);
+  }
+
+  /* ===== 隠しページ: 背景の差し替え・光る入口・専用ページ ===== */
+  var secPlace = null, secRO = null;
+  function clearSecretLayer() {
+    ['sbg', 'shl'].forEach(function (k) { var x = document.getElementById(k); if (x && x.parentNode) x.parentNode.removeChild(x); });
+    if (secPlace) { window.removeEventListener('resize', secPlace); secPlace = null; }
+    if (secRO) { secRO.disconnect(); secRO = null; }
+    document.body.classList.remove('sbg-on');
+  }
+  function applySecretLayer(c, withHot) {
+    var s = c.secret; if (!s || !s.bg) return;
+    var bg = document.createElement('div'); bg.id = 'sbg'; bg.className = 'sbg';
+    bg.innerHTML = '<div class="sbi"><img src="' + esc(s.bg) + '" alt=""></div>';
+    document.body.appendChild(bg); document.body.classList.add('sbg-on');
+    var im = bg.querySelector('img'), box1 = bg.querySelector('.sbi'), box2 = null, layer = null;
+    if (withHot && s.hot) {
+      layer = document.createElement('div'); layer.id = 'shl'; layer.className = 'shl';
+      layer.innerHTML = '<div class="sbi"><a id="sh" class="sh' + (s.hint === 'none' ? '' : ' tw') + '" href="#/s/' + encodeURIComponent(c.id) + '" aria-label="もうひとつのページ" style="left:' + (s.hot.x * 100) + '%;top:' + (s.hot.y * 100) + '%">' +
+        '<i class="glow"></i><i class="rb"></i><i class="st s1"></i><i class="st s2"></i><i class="st s3"></i><i class="st s4"></i></a></div>';
+      document.body.appendChild(layer); box2 = layer.querySelector('.sbi');
+    }
+    // 画像は「画面いっぱいに、はみ出す分は切る」大きさ。入口は同じ大きさの箱の中に置くので、画面の大きさが変わっても絵の同じ場所に重なる。
+    secPlace = function () {
+      if (!im.naturalWidth) return;
+      var r = bg.getBoundingClientRect(), sc = Math.max(r.width / im.naturalWidth, r.height / im.naturalHeight);
+      var w = im.naturalWidth * sc + 'px', h = im.naturalHeight * sc + 'px';
+      [box1, box2].forEach(function (b) { if (b) { b.style.width = w; b.style.height = h; } });
+    };
+    if (im.complete) secPlace(); else im.addEventListener('load', secPlace);
+    window.addEventListener('resize', secPlace);
+    if (window.ResizeObserver) { secRO = new ResizeObserver(secPlace); secRO.observe(bg); }
+  }
+  function renderSecret(id) {
+    var c = null;
+    D.characters.forEach(function (x) { if (x.id === id) c = x; });
+    if (!c || !c.secret || !c.secret.images.length) { location.replace('#/'); return; }
+    var s = c.secret;
+    setNav('all'); setTitle(s.title || c.name);
+    cur = { name: c.name, images: s.images }; idx = 0;
+    app.innerHTML = '<button class="back" id="bk" type="button">‹ もどる</button>' +
+      '<div class="sec-head"><div class="dwork">SECRET</div><h2 class="dname">' + esc(s.title || c.name) + '</h2></div>' +
+      '<div class="sgrid">' + s.images.map(function (m, i) {
+        return '<button type="button" class="sth" data-i="' + i + '" aria-label="画像' + (i + 1) + 'を拡大"><img src="' + esc(m.thumb) + '" alt="" loading="lazy"></button>';
+      }).join('') + '</div>';
+    document.getElementById('bk').onclick = function () {
+      if (cameFrom === 'c' && history.length > 1) history.back(); else location.hash = '#/c/' + encodeURIComponent(c.id);
+    };
+    Array.prototype.forEach.call(document.querySelectorAll('.sth'), function (b) {
+      b.onclick = function () { idx = Number(b.getAttribute('data-i')); openLb(b); };
+    });
+    applySecretLayer(c, false);
     window.scrollTo(0, 0);
   }
 
@@ -197,16 +426,69 @@
     if (cur.images.length > 1 && e.key === 'ArrowRight') document.getElementById('lbnx').click();
   });
 
+  /* ===== ホーム画面(表紙): 最初の1回だけ ===== */
+  var seenMem = false;
+  function getSeen() { try { return seenMem || sessionStorage.getItem('yoru-oc-seen') === '1'; } catch (e) { return seenMem; } }
+  function setSeen() { seenMem = true; try { sessionStorage.setItem('yoru-oc-seen', '1'); } catch (e) { /* 無視 */ } }
+  function hideCover(fade) {
+    var el = document.getElementById('cover'); document.body.classList.remove('cover-on');
+    if (!el) return;
+    if (el._unplace) el._unplace();
+    if (fade) { el.classList.add('out'); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 650); }
+    else el.parentNode.removeChild(el);
+  }
+  function showCover() {
+    if (document.getElementById('cover')) return;
+    var cv = D.site.cover || {};
+    var el = document.createElement('div');
+    el.id = 'cover'; el.className = 'cover'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'ホーム');
+    var hot = cv.image && cv.hot, showBtn = !hot || cv.showButton === true;
+    var label = hot ? ((cv.button && cv.button !== 'ENTER') ? cv.button : 'Tap Here') : (cv.button || 'ENTER');
+    el.innerHTML = (cv.image ? '<img class="cv-img" src="' + esc(cv.image) + '" alt="">' : '') +
+      (hot ? '<button type="button" class="cv-hot" id="cvh" aria-label="' + esc(label) + '"><span></span><em class="cv-tap" aria-hidden="true">' + esc(label) + '</em></button>' : '') +
+      '<div class="cv-in"><div class="cv-title">' + esc(D.site.title) + '</div>' + (cv.tagline ? '<p class="cv-tag">' + esc(cv.tagline) + '</p>' : '') +
+      (showBtn ? '<button type="button" class="cv-btn" id="cvb">' + esc(label) + '</button>' : '') + '</div>';
+    document.body.appendChild(el); document.body.classList.add('cover-on');
+    var go = function () { window.removeEventListener('resize', place); setSeen(); hideCover(true); route(); window.scrollTo(0, 0); };
+    var place = function () {
+      var im = el.querySelector('.cv-img'), h = document.getElementById('cvh');
+      if (!im || !h || !im.naturalWidth) return;
+      var r = im.getBoundingClientRect(), nw = im.naturalWidth, nh = im.naturalHeight;
+      var fit = getComputedStyle(im).objectFit, sc = fit === 'contain' ? Math.min(r.width / nw, r.height / nh) : Math.max(r.width / nw, r.height / nh);
+      var dw = nw * sc, dh = nh * sc;
+      h.style.left = (r.left + (r.width - dw) / 2 + cv.hot.x * dw) + 'px';
+      h.style.top = (r.top + (r.height - dh) / 2 + cv.hot.y * dh) + 'px';
+      h.style.visibility = 'visible';
+    };
+    if (hot) {
+      document.getElementById('cvh').onclick = go;
+      var im0 = el.querySelector('.cv-img');
+      if (im0.complete) place(); else im0.addEventListener('load', place);
+      window.addEventListener('resize', place);
+      if (window.ResizeObserver) { el._ro = new ResizeObserver(place); el._ro.observe(im0); }
+    }
+    var b = document.getElementById('cvb');
+    if (b) { b.onclick = go; b.focus(); } else if (hot) document.getElementById('cvh').focus();
+    el._unplace = function () { window.removeEventListener('resize', place); if (el._ro) el._ro.disconnect(); };
+  }
+
   function route() {
     if (!D) return;
+    var h0 = location.hash || '#/';
+    if (h0 === '#/' || h0 === '#') {
+      if (!getSeen() && D.site.cover && D.site.cover.use) { showCover(); return; }
+    }
+    setSeen(); if (document.getElementById('cover')) hideCover();
+    clearSecretLayer();
     if (lb.classList.contains('on')) { lb.classList.remove('on'); document.body.style.overflow = ''; }
     var h = location.hash || '#/';
-    var m = h.match(/^#\/(c|w)\/([^/]+)$/);
+    var m = h.match(/^#\/(c|w|s)\/([^/]+)$/);
     var name = m ? m[1] : h === '#/works' ? 'works' : h === '#/about' ? 'about' : 'list';
     cameFrom = route0;
     route0 = name;
     onList = false;
     if (m && m[1] === 'c') renderDetail(decodeURIComponent(m[2]));
+    else if (m && m[1] === 's') renderSecret(decodeURIComponent(m[2]));
     else if (m && m[1] === 'w') renderWork(decodeURIComponent(m[2]));
     else if (name === 'works') {
       setNav('works'); setTitle('WORLDS');
@@ -272,17 +554,10 @@
     addEventListener('resize', function () { build(); frame(performance.now()); });
   })();
 
-  /* ===== 月の満ち欠け(日付から計算。通信なし) ===== */
+  /* ===== 今日の月 ===== */
   (function moon() {
     var el = document.getElementById('moonbar'); if (!el) return;
-    var SYN = 29.530588853, REF = Date.UTC(2000, 0, 6, 18, 14);
-    var names = ['新月', '三日月', '上弦の月', '十三夜ごろ', '満月', '十八夜ごろ', '下弦の月', '有明の月'];
-    var age = ((Date.now() - REF) / 86400000) % SYN; if (age < 0) age += SYN;
-    var p = age / SYN, R = 9, c = 10, k = Math.cos(2 * Math.PI * p), rx = Math.abs(k) * R, wax = p < 0.5;
-    var s1 = wax ? 1 : 0, s2 = wax ? (k > 0 ? 0 : 1) : (k > 0 ? 1 : 0);
-    var lit = 'M' + c + ' ' + (c - R) + 'A' + R + ' ' + R + ' 0 0 ' + s1 + ' ' + c + ' ' + (c + R) + 'A' + rx.toFixed(2) + ' ' + R + ' 0 0 ' + s2 + ' ' + c + ' ' + (c - R) + 'Z';
-    var nm = names[Math.floor(((p + 1 / 16) % 1) * 8)];
-    el.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#1b1830" stroke="rgba(201,185,138,.55)" stroke-width=".8"/><path d="' + lit + '" fill="#EEEAF4" opacity=".92"/></svg>' +
-      '<span>MOON <b>' + nm + '</b> ・ 月齢 ' + age.toFixed(1) + '</span>';
+    var m = moonAt(Date.now());
+    el.innerHTML = m.svg + '<span>MOON <b>' + m.name + '</b> ・ 月齢 ' + m.age.toFixed(1) + '</span>';
   })();
 })();

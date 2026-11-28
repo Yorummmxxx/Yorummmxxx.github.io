@@ -46,6 +46,7 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
   let skippedChars = (data.characters || []).length - chars.length;
   let skippedWorks = (data.works || []).length - works.length;
   let imageCount = 0;
+  let hiddenPrompts = 0, hiddenChars = 0;
 
   const outChars = [];
   for (const c of chars) {
@@ -66,6 +67,58 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
       imgs.push({ id: im.id, full: 'images/' + full, thumb: 'images/' + thumb, w: im.w || 0, h: im.h || 0 });
       imageCount++;
     }
+    // ミニアイコン(任意)。無ければ公開側が表紙画像から丸く切り抜いて使う。
+    let icon = '';
+    if (c.icon && /^[a-f0-9]{8,32}$/.test(c.icon)) {
+      const ip = path.join(imagesDir, c.icon + '-icon.webp');
+      if (fs.existsSync(ip)) {
+        checkWebp(fs.readFileSync(ip));
+        fs.copyFileSync(ip, path.join(outDir, 'images', c.icon + '-icon.webp'));
+        icon = 'images/' + c.icon + '-icon.webp';
+        imageCount++;
+      } else warnings.push('「' + c.name + '」のミニアイコンが見つからないため、表紙画像から自動で切り抜きます。');
+    }
+    // プロンプト枠: 「公開する」にした枠だけを書き出す。非公開の枠の中身は一切出力しない。
+    const srcPrompts = Array.isArray(c.prompts) ? c.prompts : (String(c.prompt || '').trim() !== '' ? [{ label: '全文', body: String(c.prompt), pub: true }] : []);
+    const prompts = srcPrompts
+      .filter((q) => q && q.pub === true && String(q.body || '').trim() !== '')
+      .slice(0, 30)
+      .map((q) => ({ label: String(q.label || '').trim() || 'プロンプト', body: String(q.body) }));
+    const hidden = srcPrompts.filter((q) => q && q.pub !== true && String(q.body || '').trim() !== '').length;
+    if (hidden) { hiddenPrompts += hidden; hiddenChars++; }
+    // 隠しページ(任意): 画像と背景を書き出す。公開サイトの一覧・星図・OGには出ない。
+    let secret = null;
+    const sc = c.secret;
+    if (sc && sc.use === true) {
+      const simgs = [];
+      for (const im of (sc.images || []).slice(0, 20)) {
+        if (!im || !/^[a-f0-9]{8,32}$/.test(String(im.id))) continue;
+        const sf = im.id + '-full.webp', st = im.id + '-thumb.webp';
+        const sfp = path.join(imagesDir, sf), stp = path.join(imagesDir, st);
+        if (!fs.existsSync(sfp) || !fs.existsSync(stp)) { warnings.push('「' + c.name + '」の隠しページの画像が見つからないため、その1枚は書き出しませんでした。'); continue; }
+        checkWebp(fs.readFileSync(sfp)); checkWebp(fs.readFileSync(stp));
+        fs.copyFileSync(sfp, path.join(outDir, 'images', sf)); fs.copyFileSync(stp, path.join(outDir, 'images', st));
+        simgs.push({ id: im.id, full: 'images/' + sf, thumb: 'images/' + st, w: im.w || 0, h: im.h || 0 });
+        imageCount++;
+      }
+      let sbg = '';
+      if (sc.bg && /^[a-f0-9]{8,32}$/.test(String(sc.bg))) {
+        const bp = path.join(imagesDir, sc.bg + '-cover.webp');
+        if (fs.existsSync(bp)) {
+          checkWebp(fs.readFileSync(bp));
+          fs.copyFileSync(bp, path.join(outDir, 'images', sc.bg + '-cover.webp'));
+          sbg = 'images/' + sc.bg + '-cover.webp';
+          imageCount++;
+        } else warnings.push('「' + c.name + '」の隠しページの背景画像が見つからないため、背景は変えません。');
+      }
+      const shot = sbg && sc.hot && Number.isFinite(sc.hot.x) && Number.isFinite(sc.hot.y) ? { x: clamp01(sc.hot.x, 0.5), y: clamp01(sc.hot.y, 0.5) } : null;
+      if (!simgs.length) warnings.push('「' + c.name + '」の隠しページに画像がないため、隠しページは出していません。');
+      else {
+        if (!shot) warnings.push('「' + c.name + '」の隠しページは、背景画像と「押す場所」が決まっていないため、入口がありません(直接のURLでだけ開けます)。');
+        secret = { bg: sbg, hot: shot, title: oneLine(sc.title, 40), hint: sc.hint === 'none' ? 'none' : 'twinkle', images: simgs };
+      }
+    }
+    const observed = validDate(c.observed) ? c.observed : '';
     let work = c.workId && workIds.has(c.workId) ? c.workId : '';
     if (c.workId && !work) warnings.push('「' + c.name + '」の所属作品が下書きか未設定のため、作品なしで表示されます。');
     const cover = imgs.findIndex((i) => i.id === c.cover);
@@ -82,7 +135,10 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
       work,
       title: c.title || '',
       profile: (c.profile || []).filter((p) => String(p.v || '').trim() !== '').map((p) => ({ k: String(p.k || ''), v: String(p.v) })),
-      prompt: String(c.prompt || '').trim() === '' ? '' : String(c.prompt),
+      prompts,
+      observed,
+      icon,
+      secret: secret || undefined,
       links,
       images: imgs,
       cover: cover >= 0 ? cover : 0,
@@ -91,16 +147,33 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
     });
   }
 
+  if (hiddenPrompts) warnings.push('非公開のプロンプト ' + hiddenPrompts + ' 枠(' + hiddenChars + ' 人分)は書き出していません(意図どおりです)。');
   const outWorks = works.map((w) => ({
     id: w.id,
     name: w.name || '',
     en: w.en || '',
     blurb: w.blurb || '',
+    style: w.style === 'dust' ? 'dust' : 'constellation',
     sections: (w.sections || []).filter((s) => String(s.h || '').trim() || String(s.b || '').trim()),
     draft: includeDrafts && w.status !== 'published' ? true : undefined,
   }));
 
+  // ホーム画面(表紙)。画像は任意。
+  const cvIn = site.cover || {};
+  let coverImg = '';
+  if (cvIn.image && /^[a-f0-9]{8,32}$/.test(cvIn.image)) {
+    const cp = path.join(imagesDir, cvIn.image + '-cover.webp');
+    if (fs.existsSync(cp)) {
+      checkWebp(fs.readFileSync(cp));
+      fs.copyFileSync(cp, path.join(outDir, 'images', cvIn.image + '-cover.webp'));
+      coverImg = 'images/' + cvIn.image + '-cover.webp';
+      imageCount++;
+    } else warnings.push('ホーム画像が見つからないため、画像なしの表紙になります。');
+  }
   const siteOut = {
+    cover: { use: cvIn.use !== false, image: coverImg, button: oneLine(cvIn.button, 24) || 'ENTER', tagline: oneLine(cvIn.tagline, 80),
+      hot: coverImg && cvIn.hot && Number.isFinite(cvIn.hot.x) && Number.isFinite(cvIn.hot.y) ? { x: clamp01(cvIn.hot.x, 0.5), y: clamp01(cvIn.hot.y, 0.5) } : null,
+      showButton: cvIn.showButton === true },
     title: site.title || 'YORU.OC ARCHIVE',
     intro: site.intro || '',
     authorName: site.authorName || '',
@@ -170,6 +243,12 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
   };
 }
 
+function validDate(v) {
+  v = String(v || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(v + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
 function clamp01(v, d) {
   v = Number(v);
   return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d;
