@@ -15,7 +15,7 @@
   function curWork() { return D.works.filter(function (w) { return w.id === selWork; })[0]; }
   function curChar() {
     var c = D.characters.filter(function (x) { return x.id === selChar; })[0];
-    if (c && (!c.secret || typeof c.secret !== 'object')) c.secret = { use: false, bg: '', hot: null, title: '', hint: 'twinkle', images: [] };
+    if (c && (!c.secret || typeof c.secret !== 'object')) c.secret = { use: false, bg: '', hot: null, bgSp: '', hotSp: null, focusSp: null, zoomSp: 1, drawer: '', title: '', hint: 'twinkle', images: [] };
     if (c && !Array.isArray(c.secret.images)) c.secret.images = [];
     return c;
   }
@@ -67,10 +67,10 @@
   // ---------- 読み込み・保存 ----------
   function fill(d) {
     d.site = Object.assign({ title: 'YORU.OC ARCHIVE', intro: '', authorName: '', authorBio: '', xUrl: '', baseUrl: '', shareCharId: '' }, d.site || {});
-    d.site.cover = Object.assign({ use: true, image: '', button: 'ENTER', tagline: '', hot: null, showButton: false }, d.site.cover || {});
+    d.site.cover = Object.assign({ use: true, image: '', button: 'ENTER', tagline: '', hot: null, hotSp: null, focusSp: null, zoomSp: 1, textPos: 'bottom', showButton: false }, d.site.cover || {});
     d.works = d.works || []; d.characters = d.characters || [];
     d.works.forEach(function (w) { w.sections = w.sections || []; w.status = w.status || 'draft'; w.style = w.style === 'dust' ? 'dust' : 'constellation'; });
-    d.characters.forEach(function (c) { c.secret = Object.assign({ use: false, bg: '', hot: null, title: '', hint: 'twinkle', images: [] }, c.secret || {}); c.secret.images = c.secret.images || []; c.profile = c.profile || []; c.links = c.links || []; c.images = c.images || []; c.focus = c.focus || { x: 0.5, y: 0.25 }; c.status = c.status || 'draft';
+    d.characters.forEach(function (c) { c.secret = Object.assign({ use: false, bg: '', hot: null, bgSp: '', hotSp: null, focusSp: null, zoomSp: 1, drawer: '', title: '', hint: 'twinkle', images: [] }, c.secret || {}); c.secret.images = c.secret.images || []; c.profile = c.profile || []; c.links = c.links || []; c.images = c.images || []; c.focus = c.focus || { x: 0.5, y: 0.25 }; c.status = c.status || 'draft';
       // 以前の「キャラプロンプト」は、1つ目の枠(見出し「全文」・公開)として引き継ぐ
       if (!Array.isArray(c.prompts)) c.prompts = String(c.prompt || '').trim() ? [{ label: '全文', body: String(c.prompt), pub: true }] : [];
       delete c.prompt;
@@ -221,7 +221,7 @@
     createImageBitmap(file).then(function (bmp) { return makeVariant(bmp, 1920, 0.88, 'keep'); }, function () { throw new Error('画像として読み込めません'); })
       .then(function (r) {
         var id = rid(12);
-        return api('/api/image?name=' + id + '-cover.webp', { method: 'POST', body: r.blob }).then(function () { D.site.cover.image = id; D.site.cover.hot = null; markDirty(); banner('ホーム画像を設定しました。「保存する」を押すと内容が残ります。', 'ok'); });
+        return api('/api/image?name=' + id + '-cover.webp', { method: 'POST', body: r.blob }).then(function () { D.site.cover.image = id; D.site.cover.hot = null; D.site.cover.hotSp = null; D.site.cover.focusSp = null; markDirty(); banner('ホーム画像を設定しました。「保存する」を押すと内容が残ります。', 'ok'); });
       }).catch(function (e) { banner('ホーム画像を追加できませんでした: ' + e.message, 'err'); })
       .then(function () { progress(''); render(); });
   }
@@ -236,13 +236,13 @@
       .then(function () { progress(''); render(); });
   }
 
-  function addSecBg(file) {
+  function addSecBg(file, sp) {
     var c = curChar(); if (!c || !file) return;
     progress('隠しページの背景を処理中…(' + file.name + ')');
     createImageBitmap(file).then(function (bmp) { return makeVariant(bmp, 1920, 0.88, 'keep'); }, function () { throw new Error('画像として読み込めません'); })
       .then(function (r) {
         var id = rid(12);
-        return api('/api/image?name=' + id + '-cover.webp', { method: 'POST', body: r.blob }).then(function () { c.secret.bg = id; c.secret.hot = null; markDirty(); banner('隠しページの背景を設定しました。次に、押す場所を画像の上でクリックして決めてください。', 'ok'); });
+        return api('/api/image?name=' + id + '-cover.webp', { method: 'POST', body: r.blob }).then(function () { if (sp) { c.secret.bgSp = id; c.secret.hotSp = null; } else { c.secret.bg = id; c.secret.hot = null; } markDirty(); banner((sp ? 'スマホ用の' : 'PC用の') + '背景を設定しました。' + (c.secret.use ? '次に、押す場所を画像の上でクリックして決めてください。' : ''), 'ok'); });
       }).catch(function (e) { banner('背景を追加できませんでした: ' + e.message, 'err'); })
       .then(function () { progress(''); render(); });
   }
@@ -273,22 +273,62 @@
       render();
     });
   }
+  // スマホでの見せ方(絵のどこを画面の真ん中にするか+近づけ方)。枠が、スマホで見える範囲。
+  function phoneViewHTML(o, hot, pickId, dk, rmAct) {
+    var id = dk === 'cv' ? o.image : (o.bgSp || o.bg), fc = o.focusSp || hot, z = o.zoomSp || 1;
+    var attr = dk === 'cv' ? 'data-cv="zoomSp"' : 'data-sc="zoomSp"';
+    return '<label>スマホでの見せ方(任意)</label><p class="hint">絵のどこを、スマホの画面の真ん中にするか(画像をクリック)と、どれくらい近づけるかを決めます。枠が、スマホで見える範囲です。入口(押す場所)は、枠の中に入れてください。決めないと、中央(近づけたときは入口の場所)が真ん中に来ます。</p>' +
+      '<div class="crop"><div class="cropimg" id="' + pickId + '"><img src="/img/' + id + '-cover.webp" alt="画像" style="max-height:420px"><div class="phbox" id="phbox" data-z="' + z + '" data-fx="' + (fc ? fc.x : 0.5) + '" data-fy="' + (fc ? fc.y : 0.5) + '"' + (hot ? ' data-hx="' + hot.x + '" data-hy="' + hot.y + '"' : '') + '></div></div>' +
+      (o.focusSp ? '<div><button type="button" class="small" data-act="' + rmAct + '">位置を決め直す</button></div>' : '') + '</div>' +
+      '<label for="sc-zoom">近づける(クローズアップ): <b id="zoomv">×' + Number(z).toFixed(1) + '</b></label><input type="range" id="sc-zoom" ' + attr + ' min="1" max="3" step="0.1" value="' + z + '" style="max-width:360px">' +
+      '<p class="warnbox" id="ph-warn" style="display:none">いまの枠の外に「押す場所」があるため、スマホでは入口が画面の外に出て、見えません。枠の中に「押す場所」が入るように、位置か近づけ方を決め直してください。</p>';
+  }
+  function bgBlock(s, sp) {
+    var id = sp ? s.bgSp : s.bg, hot = sp ? s.hotSp : s.hot, pick = sp ? 'sechotsp' : 'sechot', mk = sp ? 'sechotspmk' : 'sechotmk';
+    var h = '<div class="secbg"><label>' + (sp ? 'スマホ用の背景(縦長・任意)' : 'PC用の背景(このキャラのページ全面の背景になります)') + '</label><div class="iconrow"><span class="iconprev" style="border-radius:3px;width:90px;height:160px">' + (id ? '<img src="/img/' + id + '-cover.webp" alt="">' : '未設定') + '</span>' +
+      '<div><p class="hint" style="margin-top:0">' + (id ? '設定済みです。' : '未設定です。') + (sp ? '縦長 9:16(1080×1920くらい)がおすすめです。画面が縦長のとき(スマホ)は、この背景と、この背景の「押す場所」が使われます。未設定なら、スマホでもPC用の背景を使います。' : '横長でも縦長でも使えます。画面が横長のとき(PC)は、この背景と「押す場所」が使われます。') + '</p>' +
+      '<input type="file" id="' + (sp ? 'secBgSpIn' : 'secBgIn') + '" accept="image/*"> ' + (id ? '<button type="button" class="small danger" data-act="' + (sp ? 'rmsecbgsp' : 'rmsecbg') + '">背景を外す</button>' : '') + '</div></div>';
+    if (id && s.use) {
+      h += '<label>押す場所(' + (sp ? 'スマホ用' : 'PC用') + ')</label><p class="hint">背景の画像をクリックして、押すと隠しページに進む場所を決めます。マウスを重ねると、ほのかに光って、星と虹がうっすら見えます。' + (hot ? '' : ' 未設定です。') + '</p>' +
+        '<div class="crop"><div class="cropimg" id="' + pick + '"><img src="/img/' + id + '-cover.webp" alt="背景画像" style="max-height:420px"><span class="hotmk" id="' + mk + '" style="' + (hot ? 'left:' + hot.x * 100 + '%;top:' + hot.y * 100 + '%' : 'display:none') + '"></span></div>' +
+        (hot ? '<div><button type="button" class="small" data-act="' + (sp ? 'rmsechotsp' : 'rmsechot') + '">押す場所を消す</button></div>' : '') + '</div>';
+    }
+    if (id && (sp || !s.bgSp)) h += phoneViewHTML(s, s.use ? hot : null, 'secfocus', 'sc', 'rmsecfocus');
+    return h + '</div>';
+  }
+  // スマホで見える範囲の枠(画面の縦横比 390:844)。中心(fx, fy)に合わせ、絵の外にはみ出さないようにする。
+  function placePhBox(f) {
+    var b = $('#phbox'), im = b && b.parentNode.querySelector('img'); if (!b || !im) return;
+    var go = function () {
+      var iw = im.naturalWidth || im.clientWidth, ih = im.naturalHeight || im.clientHeight; if (!iw || !ih) return;
+      var a = 390 / 844, zz = Math.max(1, Number(b.dataset.z) || 1), fw = Math.min(1, a * ih / iw) / zz, fh = Math.min(1, (iw / ih) / a) / zz;
+      var fx = f ? f.x : Number(b.dataset.fx), fy = f ? f.y : Number(b.dataset.fy);
+      var l = Math.min(1 - fw, Math.max(0, fx - fw / 2)), t = Math.min(1 - fh, Math.max(0, fy - fh / 2));
+      b.style.width = fw * 100 + '%'; b.style.height = fh * 100 + '%'; b.style.left = l * 100 + '%'; b.style.top = t * 100 + '%';
+      var pw = $('#ph-warn');
+      if (pw) {
+        var hx = b.dataset.hx, hy = b.dataset.hy, out = false;
+        if (hx !== undefined) { hx = Number(hx); hy = Number(hy); out = hx < l - 0.002 || hx > l + fw + 0.002 || hy < t - 0.002 || hy > t + fh + 0.002; }
+        pw.style.display = out ? '' : 'none';
+      }
+    };
+    if (im.complete) go(); else im.addEventListener('load', go);
+  }
+  function secWarn() { placePhBox(null); }
   function secretHTML(c) {
     var s = c.secret;
-    var h = '<h2>隠しページ(任意)</h2><p class="hint">このキャラのページだけに、見つけた人だけが開ける、専用のページを足せます。背景を変えて、決めた場所を押すと、別のページ(画像のギャラリー)に進みます。戻る操作で元のページに戻れます。</p>' +
+    var h = '<h2>背景(任意)</h2><p class="hint">このキャラのページだけ、背景の絵を変えられます(隠しページを使わなくても使えます)。PCは全面の背景になります。</p>' +
+      bgBlock(s, false) + bgBlock(s, true);
+    if (s.bg || s.bgSp) {
+      h += '<label for="sc-drawer">スマホで、最初にカードを閉じて、絵だけを見せる</label><select id="sc-drawer" data-sc="drawer" style="max-width:420px"><option value=""' + (!s.drawer ? ' selected' : '') + '>自動(隠しページの入口があるときだけ閉じる)</option><option value="closed"' + (s.drawer === 'closed' ? ' selected' : '') + '>いつも閉じる(「▼」を押すと開く)</option><option value="open"' + (s.drawer === 'open' ? ' selected' : '') + '>閉じない(最初から開いている)</option></select>';
+    }
+    h += '<h2>隠しページ(任意)</h2><p class="hint">このキャラのページだけに、見つけた人だけが開ける、専用のページを足せます。上の背景の、決めた場所を押すと、別のページ(画像のギャラリー)に進みます。戻る操作で元のページに戻れます。</p>' +
       '<div class="warnbox">隠しページは「見えない」だけで、画像は公開されています。ページのURLや画像のURLを知っている人には見えてしまいます。人に見せたくない画像は入れないでください。</div>' +
       '<label for="sc-use">隠しページ</label><select id="sc-use" data-sc="use" data-rerender="1" style="max-width:260px"><option value="0"' + (s.use ? '' : ' selected') + '>使わない</option><option value="1"' + (s.use ? ' selected' : '') + '>使う</option></select>';
     if (!s.use) return h;
-    h += '<label for="sc-title">隠しページの見出し(任意)</label><input type="text" id="sc-title" data-sc="title" value="' + esc(s.title || '') + '" placeholder="例: SECRET GALLERY" style="max-width:360px">' +
-      '<label>背景画像(このキャラのページ全面の背景になります)</label><div class="iconrow"><span class="iconprev" style="border-radius:3px;width:90px;height:160px">' + (s.bg ? '<img src="/img/' + s.bg + '-cover.webp" alt="">' : '未設定') + '</span>' +
-      '<div><p class="hint" style="margin-top:0">' + (s.bg ? '設定済みです。' : '未設定です。') + '縦長 9:16(1080×1920くらい)がおすすめです。スマホでは左右が切れることがあります。</p>' +
-      '<input type="file" id="secBgIn" accept="image/*"> ' + (s.bg ? '<button type="button" class="small danger" data-act="rmsecbg">背景を外す</button>' : '') + '</div></div>';
-    if (s.bg) {
-      h += '<label>押す場所(任意)</label><p class="hint">背景の画像をクリックして、押すと隠しページに進む場所を決めます。マウスを重ねると、ほのかに光って、星と虹がうっすら見えます。' + (s.hot ? '' : ' 未設定です。') + '</p>' +
-        '<div class="crop"><div class="cropimg" id="sechot"><img src="/img/' + s.bg + '-cover.webp" alt="背景画像" style="max-height:420px"><span class="hotmk" id="sechotmk" style="' + (s.hot ? 'left:' + s.hot.x * 100 + '%;top:' + s.hot.y * 100 + '%' : 'display:none') + '"></span></div>' +
-        (s.hot ? '<div><button type="button" class="small" data-act="rmsechot">押す場所を消す</button></div>' : '') + '</div>' +
-        '<label for="sc-hint">スマホでのヒント</label><select id="sc-hint" data-sc="hint" style="max-width:360px"><option value="twinkle"' + (s.hint === 'none' ? '' : ' selected') + '>押す場所が、ほのかにまたたく(見つけやすい)</option><option value="none"' + (s.hint === 'none' ? ' selected' : '') + '>何も出さない(触ったときだけ光る)</option></select>';
-    }
+    h += '<label for="sc-title">隠しページの見出し(任意)</label><input type="text" id="sc-title" data-sc="title" value="' + esc(s.title || '') + '" placeholder="例: SECRET GALLERY" style="max-width:360px">';
+    if (!(s.bg || s.bgSp)) h += '<p class="hint">入口(押す場所)を作るには、上の「背景」を設定してください。</p>';
+    else h += '<label for="sc-hint">スマホでのヒント</label><select id="sc-hint" data-sc="hint" style="max-width:360px"><option value="twinkle"' + (s.hint === 'none' ? '' : ' selected') + '>押す場所が、ほのかにまたたく(見つけやすい)</option><option value="none"' + (s.hint === 'none' ? ' selected' : '') + '>何も出さない(触ったときだけ光る)</option></select>';
     h += '<label>隠しページの画像(' + s.images.length + ' / 20枚)</label><input type="file" id="secImgIn" accept="image/*" multiple> <span class="hint">元の画像は変更されません。生成情報はほかの画像と同じように取り除かれます。</span>' +
       '<div class="simgs">' + s.images.map(function (m, i) {
         return '<div class="tile"><img src="/img/' + m.id + '-thumb.webp" alt="隠し画像' + (i + 1) + '"><div class="t"><span>' + (i + 1) + ' 枚目</span></div><div class="b">' +
@@ -304,7 +344,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (b) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     if (!D) return;
     main.innerHTML = tab === 'site' ? siteHTML() : tab === 'works' ? worksHTML() : tab === 'chars' ? charsHTML() : backupHTML();
-    if (tab === 'chars') updateCrop();
+    if (tab === 'chars') { updateCrop(); secWarn(); } else if (tab === 'site') placePhBox(null);
   }
   function siteHTML() {
     var s = D.site;
@@ -321,7 +361,12 @@
       '<input type="file" id="coverIn" accept="image/*"> ' + (cv.image ? '<button type="button" class="small danger" data-act="rmcover">画像を外す</button>' : '') + '</div></div>' +
       (cv.image ? '<label>入口の位置(任意)</label><p class="hint">画像の中の「ここを押すと入れる場所」を、画像をクリックして決めます(例: 抱えている球体の銀河の真ん中)。そこが小さくやさしく光って、押すと星図に進みます。' + (cv.hot ? '' : ' 未設定です。') + '</p>' +
         '<div class="crop"><div class="cropimg" id="hotpick"><img src="/img/' + cv.image + '-cover.webp" alt="ホーム画像" style="max-height:420px"><span class="hotmk" id="hotmk" style="' + (cv.hot ? 'left:' + cv.hot.x * 100 + '%;top:' + cv.hot.y * 100 + '%' : 'display:none') + '"></span></div>' +
-        (cv.hot ? '<div><button type="button" class="small" data-act="rmhot">入口の位置を消す</button></div>' : '') + '</div>' : '');
+        (cv.hot ? '<div><button type="button" class="small" data-act="rmhot">入口の位置を消す</button></div>' : '') + '</div>' +
+        '<label>スマホ用の入口の位置(任意)</label><p class="hint">スマホで、入口を別の場所にしたいときだけ決めます。決めないと、上の入口の位置を使います。' + (cv.hotSp ? '' : ' 未設定です。') + '</p>' +
+        '<div class="crop"><div class="cropimg" id="cvhotsp"><img src="/img/' + cv.image + '-cover.webp" alt="ホーム画像" style="max-height:420px"><span class="hotmk" id="cvhotspmk" style="' + (cv.hotSp ? 'left:' + cv.hotSp.x * 100 + '%;top:' + cv.hotSp.y * 100 + '%' : 'display:none') + '"></span></div>' +
+        (cv.hotSp ? '<div><button type="button" class="small" data-act="rmcvhotsp">スマホ用の入口の位置を消す</button></div>' : '') + '</div>' +
+        phoneViewHTML(cv, cv.hotSp || cv.hot, 'cvfocus', 'cv', 'rmcvfocus') +
+        '<label for="s-cvtp">スマホでの、タイトル・ひとこと・ボタンの位置</label><select id="s-cvtp" data-cv="textPos" style="max-width:320px"><option value="bottom"' + (cv.textPos === 'bottom' || !cv.textPos ? ' selected' : '') + '>下(いつもの位置)</option><option value="middle"' + (cv.textPos === 'middle' ? ' selected' : '') + '>真ん中</option><option value="top"' + (cv.textPos === 'top' ? ' selected' : '') + '>上</option></select>' : '');
     return '<div class="editpane">' + coverHTML + '<h2>サイト全体</h2>' +
       '<label for="s-title">サイト名</label><input type="text" id="s-title" data-s="title" value="' + esc(s.title) + '">' +
       '<label for="s-intro">短い紹介文(トップに表示)</label>' + ta('id="s-intro" data-s="intro"', s.intro, 3) +
@@ -459,17 +504,28 @@
     updateCrop(); markDirty();
   }
   var hotting = false, hotHolder = null;
+  function zoomUI(o) { var zb = $('#phbox'), zv = $('#zoomv'); if (zb) zb.dataset.z = o.zoomSp; if (zv) zv.textContent = '×' + o.zoomSp.toFixed(1); placePhBox(o.focusSp || null); }
+  var HOTMAP = {
+    hotpick: { o: 'cv', k: 'hot', mk: '#hotmk' }, cvhotsp: { o: 'cv', k: 'hotSp', mk: '#cvhotspmk' }, cvfocus: { o: 'cv', k: 'focusSp' },
+    sechot: { o: 'sec', k: 'hot', mk: '#sechotmk' }, sechotsp: { o: 'sec', k: 'hotSp', mk: '#sechotspmk' }, secfocus: { o: 'sec', k: 'focusSp' }
+  };
   function hotPoint(e) {
-    var sec = hotHolder && hotHolder.id === 'sechot', cc = curChar();
-    var im = hotHolder && hotHolder.querySelector('img'), r = (im || hotHolder).getBoundingClientRect(), cv = sec ? (cc && cc.secret) : D.site.cover;
-    if (!cv) return;
-    cv.hot = { x: Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1000) / 1000, y: Math.round(Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * 1000) / 1000 };
-    var mk = $(sec ? '#sechotmk' : '#hotmk'); mk.style.display = ''; mk.style.left = cv.hot.x * 100 + '%'; mk.style.top = cv.hot.y * 100 + '%';
+    var m = hotHolder && HOTMAP[hotHolder.id]; if (!m) return;
+    var cc = curChar(), o = m.o === 'sec' ? (cc && cc.secret) : D.site.cover; if (!o) return;
+    var im = hotHolder.querySelector('img'), r = (im || hotHolder).getBoundingClientRect();
+    o[m.k] = { x: Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1000) / 1000, y: Math.round(Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * 1000) / 1000 };
+    if (m.mk) { var mk = $(m.mk); mk.style.display = ''; mk.style.left = o[m.k].x * 100 + '%'; mk.style.top = o[m.k].y * 100 + '%'; }
+    var pb = $('#phbox');
+    if (pb) {
+      var ph = m.o === 'cv' ? (o.hotSp || o.hot) : (o.bgSp ? o.hotSp : o.hot);
+      if (ph) { pb.dataset.hx = ph.x; pb.dataset.hy = ph.y; } else { delete pb.dataset.hx; delete pb.dataset.hy; }
+      placePhBox(o.focusSp || null);
+    }
     markDirty();
   }
   var cropping = false;
   document.addEventListener('pointerdown', function (e) {
-    var h = e.target.closest ? e.target.closest('#hotpick,#sechot') : null;
+    var h = e.target.closest ? e.target.closest('#hotpick,#cvhotsp,#cvfocus,#sechot,#sechotsp,#secfocus') : null;
     if (h) { hotting = true; hotHolder = h; try { h.setPointerCapture(e.pointerId); } catch (x) { /* 無視 */ } hotPoint(e); return; }
     var t = e.target.closest ? e.target.closest('#cropimg') : null;
     if (!t) return; cropping = true; try { t.setPointerCapture(e.pointerId); } catch (x) { /* 無視 */ } cropPoint(e);
@@ -482,13 +538,13 @@
   function onInput(e) {
     var t = e.target, d = t.dataset, c, w, r;
     if (d.s !== undefined) D.site[d.s] = t.value;
-    else if (d.cv !== undefined) D.site.cover[d.cv] = (d.cv === 'use' || d.cv === 'showButton') ? t.value === '1' : t.value;
+    else if (d.cv !== undefined) { D.site.cover[d.cv] = (d.cv === 'use' || d.cv === 'showButton') ? t.value === '1' : d.cv === 'zoomSp' ? Math.min(3, Math.max(1, Number(t.value) || 1)) : t.value; if (d.cv === 'zoomSp') zoomUI(D.site.cover); }
     else if (d.w !== undefined && (w = curWork())) w[d.w] = t.value;
     else if (d.c !== undefined && (c = curChar())) c[d.c] = t.value;
     else if (d.sec !== undefined && (w = curWork())) { r = parseIdx(d.sec); w.sections[r[0]][r[1]] = t.value; }
     else if (d.pr !== undefined && (c = curChar())) { r = parseIdx(d.pr); c.profile[r[0]][r[1]] = t.value; }
     else if (d.lk !== undefined && (c = curChar())) { r = parseIdx(d.lk); c.links[r[0]][r[1]] = t.value; }
-    else if (d.sc !== undefined && (c = curChar())) c.secret[d.sc] = d.sc === 'use' ? t.value === '1' : t.value;
+    else if (d.sc !== undefined && (c = curChar())) { c.secret[d.sc] = d.sc === 'use' ? t.value === '1' : d.sc === 'zoomSp' ? Math.min(3, Math.max(1, Number(t.value) || 1)) : t.value; if (d.sc === 'zoomSp') zoomUI(c.secret); }
     else if (d.pm !== undefined && (c = curChar())) { r = parseIdx(d.pm); c.prompts[r[0]][r[1]] = r[1] === 'pub' ? t.value === '1' : t.value; }
     else return;
     markDirty();
@@ -505,7 +561,8 @@
   main.addEventListener('change', function (e) {
     if (e.target.id === 'fileIn') { addImages(e.target.files); e.target.value = ''; }
     if (e.target.id === 'coverIn') { addCover(e.target.files[0]); e.target.value = ''; }
-    if (e.target.id === 'secBgIn') { addSecBg(e.target.files[0]); e.target.value = ''; }
+    if (e.target.id === 'secBgIn') { addSecBg(e.target.files[0], false); e.target.value = ''; }
+    if (e.target.id === 'secBgSpIn') { addSecBg(e.target.files[0], true); e.target.value = ''; }
     if (e.target.id === 'secImgIn') { addSecImages(e.target.files); e.target.value = ''; }
     if (e.target.id === 'iconIn') { addIcon(e.target.files[0]); e.target.value = ''; }
     if (e.target.id === 'restoreIn') restoreFrom(e.target.files[0], e.target);
@@ -538,14 +595,24 @@
       markDirty(); render();
     } else if (act === 'addprm') {
       c.prompts.push({ label: b.dataset.n, body: '', pub: false }); markDirty(); render();
+    } else if (act === 'rmsecfocus') {
+      c.secret.focusSp = null; markDirty(); render();
+    } else if (act === 'rmsecbgsp') {
+      c.secret.bgSp = ''; c.secret.hotSp = null; markDirty(); render();
+    } else if (act === 'rmsechotsp') {
+      c.secret.hotSp = null; markDirty(); render();
     } else if (act === 'rmsecbg') {
       c.secret.bg = ''; c.secret.hot = null; markDirty(); render();
     } else if (act === 'rmsechot') {
       c.secret.hot = null; markDirty(); render();
+    } else if (act === 'rmcvhotsp') {
+      D.site.cover.hotSp = null; markDirty(); render();
+    } else if (act === 'rmcvfocus') {
+      D.site.cover.focusSp = null; markDirty(); render();
     } else if (act === 'rmhot') {
       D.site.cover.hot = null; markDirty(); render();
     } else if (act === 'rmcover') {
-      D.site.cover.image = ''; D.site.cover.hot = null; markDirty(); render();
+      D.site.cover.image = ''; D.site.cover.hot = null; D.site.cover.hotSp = null; D.site.cover.focusSp = null; markDirty(); render();
     } else if (act === 'rmicon') {
       c.icon = ''; markDirty(); render();
     } else if (act === 'tpl') {

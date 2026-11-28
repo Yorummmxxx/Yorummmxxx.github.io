@@ -89,9 +89,9 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
     // 隠しページ(任意): 画像と背景を書き出す。公開サイトの一覧・星図・OGには出ない。
     let secret = null;
     const sc = c.secret;
-    if (sc && sc.use === true) {
-      const simgs = [];
-      for (const im of (sc.images || []).slice(0, 20)) {
+    if (sc && typeof sc === 'object') {
+      const useSec = sc.use === true, simgs = [];
+      for (const im of (useSec ? (sc.images || []) : []).slice(0, 20)) {
         if (!im || !/^[a-f0-9]{8,32}$/.test(String(im.id))) continue;
         const sf = im.id + '-full.webp', st = im.id + '-thumb.webp';
         const sfp = path.join(imagesDir, sf), stp = path.join(imagesDir, st);
@@ -109,13 +109,28 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
           fs.copyFileSync(bp, path.join(outDir, 'images', sc.bg + '-cover.webp'));
           sbg = 'images/' + sc.bg + '-cover.webp';
           imageCount++;
-        } else warnings.push('「' + c.name + '」の隠しページの背景画像が見つからないため、背景は変えません。');
+        } else warnings.push('「' + c.name + '」の背景画像が見つからないため、背景は変えません。');
       }
-      const shot = sbg && sc.hot && Number.isFinite(sc.hot.x) && Number.isFinite(sc.hot.y) ? { x: clamp01(sc.hot.x, 0.5), y: clamp01(sc.hot.y, 0.5) } : null;
-      if (!simgs.length) warnings.push('「' + c.name + '」の隠しページに画像がないため、隠しページは出していません。');
-      else {
-        if (!shot) warnings.push('「' + c.name + '」の隠しページは、背景画像と「押す場所」が決まっていないため、入口がありません(直接のURLでだけ開けます)。');
-        secret = { bg: sbg, hot: shot, title: oneLine(sc.title, 40), hint: sc.hint === 'none' ? 'none' : 'twinkle', images: simgs };
+      let sbgSp = '';
+      if (sc.bgSp && /^[a-f0-9]{8,32}$/.test(String(sc.bgSp))) {
+        const bsp = path.join(imagesDir, sc.bgSp + '-cover.webp');
+        if (fs.existsSync(bsp)) {
+          checkWebp(fs.readFileSync(bsp));
+          fs.copyFileSync(bsp, path.join(outDir, 'images', sc.bgSp + '-cover.webp'));
+          sbgSp = 'images/' + sc.bgSp + '-cover.webp';
+          imageCount++;
+        } else warnings.push('「' + c.name + '」のスマホ用の背景画像が見つからないため、スマホでもPC用の背景を使います。');
+      }
+      const okHot = (h) => h && Number.isFinite(h.x) && Number.isFinite(h.y);
+      const shot = simgs.length && sbg && okHot(sc.hot) ? { x: clamp01(sc.hot.x, 0.5), y: clamp01(sc.hot.y, 0.5) } : null;
+      const shotSp = simgs.length && sbgSp && okHot(sc.hotSp) ? { x: clamp01(sc.hotSp.x, 0.5), y: clamp01(sc.hotSp.y, 0.5) } : null;
+      if (useSec) {
+        if (!simgs.length) warnings.push('「' + c.name + '」の隠しページに画像がないため、隠しページは出していません。');
+        else if (!shot && !shotSp) warnings.push('「' + c.name + '」の隠しページは、背景画像と「押す場所」が決まっていないため、入口がありません(直接のURLでだけ開けます)。');
+        else if (sbgSp && !shotSp) warnings.push('「' + c.name + '」の隠しページは、スマホ用の背景はありますが、スマホ用の「押す場所」が決まっていないため、スマホでは入口がありません。');
+      }
+      if (simgs.length || sbg || sbgSp) {
+      secret = { bg: sbg, hot: shot, bgSp: sbgSp, hotSp: shotSp, focusSp: okHot(sc.focusSp) ? { x: clamp01(sc.focusSp.x, 0.5), y: clamp01(sc.focusSp.y, 0.5) } : null, zoomSp: Number.isFinite(Number(sc.zoomSp)) ? Math.min(3, Math.max(1, Math.round(Number(sc.zoomSp) * 10) / 10)) : 1, title: oneLine(sc.title, 40), hint: sc.hint === 'none' ? 'none' : 'twinkle', drawer: sc.drawer === 'closed' || sc.drawer === 'open' ? sc.drawer : '', images: simgs };
       }
     }
     const observed = validDate(c.observed) ? c.observed : '';
@@ -173,6 +188,10 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
   const siteOut = {
     cover: { use: cvIn.use !== false, image: coverImg, button: oneLine(cvIn.button, 24) || 'ENTER', tagline: oneLine(cvIn.tagline, 80),
       hot: coverImg && cvIn.hot && Number.isFinite(cvIn.hot.x) && Number.isFinite(cvIn.hot.y) ? { x: clamp01(cvIn.hot.x, 0.5), y: clamp01(cvIn.hot.y, 0.5) } : null,
+      hotSp: coverImg && cvIn.hotSp && Number.isFinite(cvIn.hotSp.x) && Number.isFinite(cvIn.hotSp.y) ? { x: clamp01(cvIn.hotSp.x, 0.5), y: clamp01(cvIn.hotSp.y, 0.5) } : null,
+      focusSp: coverImg && cvIn.focusSp && Number.isFinite(cvIn.focusSp.x) && Number.isFinite(cvIn.focusSp.y) ? { x: clamp01(cvIn.focusSp.x, 0.5), y: clamp01(cvIn.focusSp.y, 0.5) } : null,
+      zoomSp: Number.isFinite(Number(cvIn.zoomSp)) ? Math.min(3, Math.max(1, Math.round(Number(cvIn.zoomSp) * 10) / 10)) : 1,
+      textPos: cvIn.textPos === 'middle' || cvIn.textPos === 'top' ? cvIn.textPos : 'bottom',
       showButton: cvIn.showButton === true },
     title: site.title || 'YORU.OC ARCHIVE',
     intro: site.intro || '',

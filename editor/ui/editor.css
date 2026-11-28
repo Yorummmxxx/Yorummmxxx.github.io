@@ -88,5 +88,7 @@ code{background:#0e0d1d;padding:1px 6px;border-radius:3px;font-size:14px}
 .iconprev .ph0{display:block;width:100%;height:100%}
 .iconrow>div{flex:1;min-width:220px}
 .hotmk{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid var(--gold);border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.55),0 0 14px rgba(201,185,138,.8);pointer-events:none}
-#hotpick{cursor:crosshair;flex:none;width:fit-content;align-self:flex-start}
-#hotpick img{max-width:420px;max-height:420px}
+#hotpick,#sechot,#sechotsp,#secfocus{cursor:crosshair;flex:none;width:fit-content;align-self:flex-start}
+#hotpick img,#sechot img,#sechotsp img,#secfocus img{max-width:420px;max-height:420px}
+
+.phbox{position:absolute;border:2px solid #9ad7ff;box-shadow:0 0 0 9999px rgba(8,8,20,.6);pointer-events:none}

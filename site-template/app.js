@@ -28,7 +28,14 @@
 
   function init() {
     document.getElementById('logo').textContent = D.site.title;
-    document.getElementById('foot').textContent = '© ' + (D.site.authorName || D.site.title);
+    var cvOn = !!(D.site.cover && D.site.cover.use);
+    document.getElementById('foot').innerHTML = '<span>© ' + esc(D.site.authorName || D.site.title) + '</span>' + (cvOn ? '<a href="#/" class="foot-top" id="foot-top">↑ TOP</a>' : '');
+    if (cvOn) {
+      var nt = document.getElementById('n-top'); nt.hidden = false;
+      [nt, document.getElementById('foot-top')].forEach(function (a) {
+        a.addEventListener('click', function (e) { e.preventDefault(); goTop(); });
+      });
+    }
     if (D.site.draft) {
       var n = document.createElement('div');
       n.className = 'draft-note';
@@ -334,31 +341,73 @@
   }
 
   /* ===== 隠しページ: 背景の差し替え・光る入口・専用ページ ===== */
-  var secPlace = null, secRO = null;
-  function clearSecretLayer() {
-    ['sbg', 'shl'].forEach(function (k) { var x = document.getElementById(k); if (x && x.parentNode) x.parentNode.removeChild(x); });
+  var secPlace = null, secRO = null, secCtx = null;
+  function removeSecretNodes() {
+    ['sbg', 'shl', 'sdr'].forEach(function (k) { var x = document.getElementById(k); if (x && x.parentNode) x.parentNode.removeChild(x); });
     if (secPlace) { window.removeEventListener('resize', secPlace); secPlace = null; }
     if (secRO) { secRO.disconnect(); secRO = null; }
-    document.body.classList.remove('sbg-on');
+    document.body.classList.remove('sbg-on', 'sdr-closed', 'sdr-open');
   }
-  function applySecretLayer(c, withHot) {
-    var s = c.secret; if (!s || !s.bg) return;
+  function clearSecretLayer() { removeSecretNodes(); secCtx = null; }
+  function applySecretLayer(c, withHot) { secCtx = { c: c, withHot: withHot }; buildSecretLayer(); }
+  // 画面が縦長(スマホ)のときは、スマホ用の背景と「押す場所」を使う。無ければPC用を使う。
+  if (window.matchMedia) {
+    var mqp = window.matchMedia('(orientation: portrait)');
+    var onOri = function () { if (secCtx) buildSecretLayer(); };
+    if (mqp.addEventListener) mqp.addEventListener('change', onOri); else if (mqp.addListener) mqp.addListener(onOri);
+  }
+  function buildSecretLayer() {
+    removeSecretNodes();
+    if (!secCtx) return;
+    var c = secCtx.c, withHot = secCtx.withHot, s = c.secret; if (!s) return;
+    var sp = window.innerHeight > window.innerWidth && s.bgSp;
+    var bgUrl = sp ? s.bgSp : s.bg, hot = sp ? s.hotSp : s.hot;
+    // スマホ(縦長)でPC用の背景を使うとき、画面の真ん中に来る場所。決めていなければ「押す場所」を真ん中にする。
+    var focus = null, zoom = 1;
+    if (window.innerHeight > window.innerWidth) { focus = s.focusSp || hot || null; zoom = s.zoomSp > 1 ? Math.min(3, s.zoomSp) : 1; }
+    if (!bgUrl) return;
     var bg = document.createElement('div'); bg.id = 'sbg'; bg.className = 'sbg';
-    bg.innerHTML = '<div class="sbi"><img src="' + esc(s.bg) + '" alt=""></div>';
+    bg.innerHTML = '<div class="sbi"><img src="' + esc(bgUrl) + '" alt=""></div>';
     document.body.appendChild(bg); document.body.classList.add('sbg-on');
-    var im = bg.querySelector('img'), box1 = bg.querySelector('.sbi'), box2 = null, layer = null;
-    if (withHot && s.hot) {
+    var im = bg.querySelector('img'), box1 = bg.querySelector('.sbi'), box2 = null, layer = null, portrait = window.innerHeight > window.innerWidth;
+    if (withHot && hot) {
       layer = document.createElement('div'); layer.id = 'shl'; layer.className = 'shl';
-      layer.innerHTML = '<div class="sbi"><a id="sh" class="sh' + (s.hint === 'none' ? '' : ' tw') + '" href="#/s/' + encodeURIComponent(c.id) + '" aria-label="もうひとつのページ" style="left:' + (s.hot.x * 100) + '%;top:' + (s.hot.y * 100) + '%">' +
+      layer.innerHTML = '<div class="sbi"><a id="sh" class="sh' + (s.hint === 'none' ? '' : ' tw') + '" href="#/s/' + encodeURIComponent(c.id) + '" aria-label="もうひとつのページ" style="left:' + (hot.x * 100) + '%;top:' + (hot.y * 100) + '%">' +
         '<i class="glow"></i><i class="rb"></i><i class="st s1"></i><i class="st s2"></i><i class="st s3"></i><i class="st s4"></i></a></div>';
       document.body.appendChild(layer); box2 = layer.querySelector('.sbi');
+    }
+    // スマホ(縦長)では、最初は絵だけを全面で見せる。カードは、「▼」で開閉する。入口があるときは自動で閉じ、無いときは「閉じる」を選んだときだけ閉じる。
+    if (withHot && portrait && s.drawer !== 'open' && (hot || s.drawer === 'closed')) addDrawer();
+    function addDrawer() {
+      var jb = app.querySelector('.jbook'), gal = jb && jb.querySelector('.gal'); if (!gal) return;
+      document.body.classList.add('sdr-closed');
+      var tab = document.createElement('button'); tab.type = 'button'; tab.id = 'sdr'; tab.className = 'sdr-tab';
+      tab.setAttribute('aria-expanded', 'false'); tab.setAttribute('aria-label', '詳しく見る'); tab.innerHTML = '<span aria-hidden="true">▼</span>';
+      gal.appendChild(tab);
+      var set = function (open) {
+        document.body.classList.toggle('sdr-closed', !open); document.body.classList.toggle('sdr-open', open);
+        tab.setAttribute('aria-expanded', open ? 'true' : 'false'); tab.setAttribute('aria-label', open ? '閉じて、絵を見る' : '詳しく見る');
+        tab.firstChild.textContent = open ? '▲' : '▼';
+        window.scrollTo(0, 0);
+      };
+      tab.onclick = function () { set(!document.body.classList.contains('sdr-open')); };
+      // 閉じているときは、小さなカードのどこを押しても下に開く
+      jb.addEventListener('click', function (e) { if (document.body.classList.contains('sdr-closed') && e.target !== tab && !tab.contains(e.target)) set(true); });
+      var y0 = null;
+      jb.addEventListener('touchstart', function (e) { y0 = e.touches[0].clientY; }, { passive: true });
+      jb.addEventListener('touchend', function (e) {
+        if (y0 === null) return; var dy = e.changedTouches[0].clientY - y0; y0 = null;
+        var open = document.body.classList.contains('sdr-open');
+        if (!open && dy > 30) set(true); else if (open && dy < -60 && window.pageYOffset < 5) set(false);
+      });
     }
     // 画像は「画面いっぱいに、はみ出す分は切る」大きさ。入口は同じ大きさの箱の中に置くので、画面の大きさが変わっても絵の同じ場所に重なる。
     secPlace = function () {
       if (!im.naturalWidth) return;
-      var r = bg.getBoundingClientRect(), sc = Math.max(r.width / im.naturalWidth, r.height / im.naturalHeight);
-      var w = im.naturalWidth * sc + 'px', h = im.naturalHeight * sc + 'px';
-      [box1, box2].forEach(function (b) { if (b) { b.style.width = w; b.style.height = h; } });
+      var r = bg.getBoundingClientRect(), sc = Math.max(r.width / im.naturalWidth, r.height / im.naturalHeight) * zoom;
+      var dw = im.naturalWidth * sc, dh = im.naturalHeight * sc, fx = focus ? focus.x : 0.5, fy = focus ? focus.y : 0.5;
+      var ox = Math.min(0, Math.max(r.width - dw, r.width / 2 - fx * dw)), oy = Math.min(0, Math.max(r.height - dh, r.height / 2 - fy * dh));
+      [box1, box2].forEach(function (b) { if (b) { b.style.width = dw + 'px'; b.style.height = dh + 'px'; b.style.left = ox + 'px'; b.style.top = oy + 'px'; b.style.transform = 'none'; } });
     };
     if (im.complete) secPlace(); else im.addEventListener('load', secPlace);
     window.addEventListener('resize', secPlace);
@@ -437,35 +486,56 @@
     if (fade) { el.classList.add('out'); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 650); }
     else el.parentNode.removeChild(el);
   }
-  function showCover() {
+  function goTop() {
+    if (lb.classList.contains('on')) { lb.classList.remove('on'); document.body.style.overflow = ''; }
+    clearSecretLayer();
+    showCover(true);
+  }
+  function showCover(fromTop) {
     if (document.getElementById('cover')) return;
     var cv = D.site.cover || {};
     var el = document.createElement('div');
     el.id = 'cover'; el.className = 'cover'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'ホーム');
-    var hot = cv.image && cv.hot, showBtn = !hot || cv.showButton === true;
+    var hot = cv.image && (cv.hot || cv.hotSp), showBtn = !hot || cv.showButton === true;
+    var tp = cv.textPos === 'middle' || cv.textPos === 'top' ? cv.textPos : '';
+    if (tp) el.classList.add('cv-tp-' + tp);
     var label = hot ? ((cv.button && cv.button !== 'ENTER') ? cv.button : 'Tap Here') : (cv.button || 'ENTER');
     el.innerHTML = (cv.image ? '<img class="cv-img" src="' + esc(cv.image) + '" alt="">' : '') +
       (hot ? '<button type="button" class="cv-hot" id="cvh" aria-label="' + esc(label) + '"><span></span><em class="cv-tap" aria-hidden="true">' + esc(label) + '</em></button>' : '') +
       '<div class="cv-in"><div class="cv-title">' + esc(D.site.title) + '</div>' + (cv.tagline ? '<p class="cv-tag">' + esc(cv.tagline) + '</p>' : '') +
       (showBtn ? '<button type="button" class="cv-btn" id="cvb">' + esc(label) + '</button>' : '') + '</div>';
     document.body.appendChild(el); document.body.classList.add('cover-on');
-    var go = function () { window.removeEventListener('resize', place); setSeen(); hideCover(true); route(); window.scrollTo(0, 0); };
+    var go = function () {
+      window.removeEventListener('resize', place); setSeen(); hideCover(true);
+      if (fromTop === true && (location.hash || '#/') !== '#/') location.hash = '#/'; else route();
+      window.scrollTo(0, 0);
+    };
     var place = function () {
       var im = el.querySelector('.cv-img'), h = document.getElementById('cvh');
-      if (!im || !h || !im.naturalWidth) return;
-      var r = im.getBoundingClientRect(), nw = im.naturalWidth, nh = im.naturalHeight;
+      if (!im || !im.naturalWidth) return;
+      var nw = im.naturalWidth, nh = im.naturalHeight, portrait = window.innerHeight > window.innerWidth;
+      var hp = portrait ? (cv.hotSp || cv.hot) : (cv.hot || cv.hotSp);
+      // スマホ(縦長)は、決めた場所が画面の真ん中に来るように、絵を動かして、近づける。
+      if (portrait) {
+        var cr = el.getBoundingClientRect(), z = cv.zoomSp > 1 ? Math.min(3, cv.zoomSp) : 1, sc0 = Math.max(cr.width / nw, cr.height / nh) * z;
+        var dw0 = nw * sc0, dh0 = nh * sc0, f = cv.focusSp || (z > 1 ? hp : null) || { x: 0.5, y: 0.5 };
+        var ox = Math.min(0, Math.max(cr.width - dw0, cr.width / 2 - f.x * dw0)), oy = Math.min(0, Math.max(cr.height - dh0, cr.height / 2 - f.y * dh0));
+        im.style.cssText = 'inset:auto;left:' + ox + 'px;top:' + oy + 'px;width:' + dw0 + 'px;height:' + dh0 + 'px;max-width:none;transform:none;object-fit:fill';
+      } else im.style.cssText = '';
+      if (!h || !hp) return;
+      var r = im.getBoundingClientRect();
       var fit = getComputedStyle(im).objectFit, sc = fit === 'contain' ? Math.min(r.width / nw, r.height / nh) : Math.max(r.width / nw, r.height / nh);
       var dw = nw * sc, dh = nh * sc;
-      h.style.left = (r.left + (r.width - dw) / 2 + cv.hot.x * dw) + 'px';
-      h.style.top = (r.top + (r.height - dh) / 2 + cv.hot.y * dh) + 'px';
+      h.style.left = (r.left + (r.width - dw) / 2 + hp.x * dw) + 'px';
+      h.style.top = (r.top + (r.height - dh) / 2 + hp.y * dh) + 'px';
       h.style.visibility = 'visible';
     };
-    if (hot) {
-      document.getElementById('cvh').onclick = go;
-      var im0 = el.querySelector('.cv-img');
+    if (hot) document.getElementById('cvh').onclick = go;
+    var im0 = el.querySelector('.cv-img');
+    if (im0) {
       if (im0.complete) place(); else im0.addEventListener('load', place);
       window.addEventListener('resize', place);
-      if (window.ResizeObserver) { el._ro = new ResizeObserver(place); el._ro.observe(im0); }
+      if (window.ResizeObserver) { el._ro = new ResizeObserver(place); el._ro.observe(el); }
     }
     var b = document.getElementById('cvb');
     if (b) { b.onclick = go; b.focus(); } else if (hot) document.getElementById('cvh').focus();

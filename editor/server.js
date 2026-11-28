@@ -62,6 +62,7 @@ function validateData(d) {
     if (c.secret) {
       if (typeof c.secret !== 'object') throw new Error('隠しページの形が正しくありません');
       if (c.secret.bg && !/^[a-f0-9]{8,32}$/.test(c.secret.bg)) throw new Error('隠しページの背景画像のIDが正しくありません');
+      if (c.secret.bgSp && !/^[a-f0-9]{8,32}$/.test(c.secret.bgSp)) throw new Error('隠しページのスマホ用背景画像のIDが正しくありません');
       if (c.secret.images !== undefined && !Array.isArray(c.secret.images)) throw new Error('隠しページの画像の形が正しくありません');
       if ((c.secret.images || []).length > 20) throw new Error('「' + c.name + '」の隠しページの画像が20枚を超えています');
       for (const im of c.secret.images || []) if (!/^[a-f0-9]{8,32}$/.test(im.id)) throw new Error('隠しページの画像のIDが正しくありません');
@@ -150,6 +151,7 @@ function backupZip() {
     if (c.icon && /^[a-f0-9]{8,32}$/.test(c.icon)) used.add(c.icon + '-icon.webp');
     if (c.secret) {
       if (/^[a-f0-9]{8,32}$/.test(c.secret.bg || '')) used.add(c.secret.bg + '-cover.webp');
+      if (/^[a-f0-9]{8,32}$/.test(c.secret.bgSp || '')) used.add(c.secret.bgSp + '-cover.webp');
       for (const im of c.secret.images || []) { used.add(im.id + '-full.webp'); used.add(im.id + '-thumb.webp'); }
     }
   }
