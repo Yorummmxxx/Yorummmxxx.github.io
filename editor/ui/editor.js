@@ -15,7 +15,7 @@
   function curWork() { return D.works.filter(function (w) { return w.id === selWork; })[0]; }
   function curChar() {
     var c = D.characters.filter(function (x) { return x.id === selChar; })[0];
-    if (c && (!c.secret || typeof c.secret !== 'object')) c.secret = { use: false, bg: '', hot: null, bgSp: '', hotSp: null, focusSp: null, zoomSp: 1, drawer: '', title: '', hint: 'twinkle', images: [] };
+    if (c && (!c.secret || typeof c.secret !== 'object')) c.secret = { use: false, bg: '', hot: null, bgSp: '', hotSp: null, focusSp: null, zoomSp: 1, drawer: '', hotFx: '', title: '', hint: 'twinkle', images: [] };
     if (c && !Array.isArray(c.secret.images)) c.secret.images = [];
     return c;
   }
@@ -70,7 +70,7 @@
     d.site.cover = Object.assign({ use: true, image: '', button: 'ENTER', tagline: '', hot: null, hotSp: null, focusSp: null, zoomSp: 1, textPos: 'bottom', showButton: false }, d.site.cover || {});
     d.works = d.works || []; d.characters = d.characters || [];
     d.works.forEach(function (w) { w.sections = w.sections || []; w.status = w.status || 'draft'; w.style = w.style === 'dust' ? 'dust' : 'constellation'; });
-    d.characters.forEach(function (c) { c.secret = Object.assign({ use: false, bg: '', hot: null, bgSp: '', hotSp: null, focusSp: null, zoomSp: 1, drawer: '', title: '', hint: 'twinkle', images: [] }, c.secret || {}); c.secret.images = c.secret.images || []; c.profile = c.profile || []; c.links = c.links || []; c.images = c.images || []; c.focus = c.focus || { x: 0.5, y: 0.25 }; c.status = c.status || 'draft';
+    d.characters.forEach(function (c) { c.secret = Object.assign({ use: false, bg: '', hot: null, bgSp: '', hotSp: null, focusSp: null, zoomSp: 1, drawer: '', hotFx: '', title: '', hint: 'twinkle', images: [] }, c.secret || {}); c.secret.images = c.secret.images || []; c.profile = c.profile || []; c.links = c.links || []; c.images = c.images || []; c.focus = c.focus || { x: 0.5, y: 0.25 }; c.status = c.status || 'draft';
       // 以前の「キャラプロンプト」は、1つ目の枠(見出し「全文」・公開)として引き継ぐ
       if (!Array.isArray(c.prompts)) c.prompts = String(c.prompt || '').trim() ? [{ label: '全文', body: String(c.prompt), pub: true }] : [];
       delete c.prompt;
@@ -344,7 +344,8 @@
     if (!s.use) return h;
     h += '<label for="sc-title">隠しページの見出し(任意)</label><input type="text" id="sc-title" data-sc="title" value="' + esc(s.title || '') + '" placeholder="例: SECRET GALLERY" style="max-width:360px">';
     if (!(s.bg || s.bgSp)) h += '<p class="hint">入口(押す場所)を作るには、上の「背景」を設定してください。</p>';
-    else h += '<label for="sc-hint">スマホでのヒント</label><select id="sc-hint" data-sc="hint" style="max-width:360px"><option value="twinkle"' + (s.hint === 'none' ? '' : ' selected') + '>押す場所が、ほのかにまたたく(見つけやすい)</option><option value="none"' + (s.hint === 'none' ? ' selected' : '') + '>何も出さない(触ったときだけ光る)</option></select>';
+    else h += '<label for="sc-fx">入口の光り方</label><select id="sc-fx" data-sc="hotFx" style="max-width:360px"><option value=""' + (!s.hotFx ? ' selected' : '') + '>星と、虹の輪(いつもの)</option><option value="noring"' + (s.hotFx === 'noring' ? ' selected' : '') + '>星だけ(虹の輪なし)</option><option value="glow"' + (s.hotFx === 'glow' ? ' selected' : '') + '>ほのかな光だけ</option><option value="tap"' + (s.hotFx === 'tap' ? ' selected' : '') + '>ふだんは何も見えず、押した瞬間だけ、星と光が出る</option></select>' +
+      '<label for="sc-hint">スマホでのヒント</label><select id="sc-hint" data-sc="hint" style="max-width:360px"><option value="twinkle"' + (s.hint === 'none' ? '' : ' selected') + '>押す場所が、ほのかにまたたく(見つけやすい)</option><option value="none"' + (s.hint === 'none' ? ' selected' : '') + '>何も出さない(触ったときだけ光る)</option></select>';
     h += '<label>隠しページの画像(' + s.images.length + ' / 20枚)</label><input type="file" id="secImgIn" accept="image/*" multiple> <span class="hint">元の画像は変更されません。生成情報はほかの画像と同じように取り除かれます。</span>' +
       '<div class="simgs">' + s.images.map(function (m, i) {
         return '<div class="tile"><img src="/img/' + m.id + '-thumb.webp" alt="隠し画像' + (i + 1) + '"><div class="t"><span>' + (i + 1) + ' 枚目</span></div><div class="b">' +

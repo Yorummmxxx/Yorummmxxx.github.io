@@ -384,7 +384,7 @@ try:
             # スマホ用の背景が無いとき: PC用の背景を使い、決めた場所が画面の真ん中に来る
             root2 = os.path.join(W, 'root2'); shutil.rmtree(root2, ignore_errors=True); shutil.copytree(docs, os.path.join(root2, 'repo'))
             jp = os.path.join(root2, 'repo', 'data', 'site.json'); jd = json.load(open(jp, encoding='utf-8'))
-            jd['characters'][0]['secret'].pop('bgSp', None); jd['characters'][0]['secret'].pop('hotSp', None); jd['characters'][0]['secret']['zoomSp'] = 2; jd['characters'][0]['secret']['focusSp'] = None; json.dump(jd, open(jp, 'w', encoding='utf-8'), ensure_ascii=False)
+            jd['characters'][0]['secret'].pop('bgSp', None); jd['characters'][0]['secret'].pop('hotSp', None); jd['characters'][0]['secret']['zoomSp'] = 2; jd['characters'][0]['secret']['hotFx'] = 'noring'; jd['characters'][0]['secret']['focusSp'] = None; json.dump(jd, open(jp, 'w', encoding='utf-8'), ensure_ascii=False)
             web2 = subprocess.Popen([sys.executable, '-m', 'http.server', '4312', '--bind', '127.0.0.1'], cwd=root2, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
             try:
                 c2 = br.new_context(viewport={'width': 390, 'height': 800}); q = c2.new_page(); q.goto(f'http://127.0.0.1:4312/repo/#/c/{wp["id"]}'); q.wait_for_selector('#sh')
@@ -394,6 +394,7 @@ try:
                 check('公開サイト(スマホ): 「近づける」(2倍)が効いて、入口が画面の中に見える', abs(qi[1] - exp) < 3 and 0 < qh['x'] < 390 and 0 < qh['y'] < 800, (qi, qh, exp))
                 dr = q.evaluate("(()=>{const j=document.querySelector('.jbook').getBoundingClientRect(),r=document.querySelector('.jr');return [getComputedStyle(r).display,document.body.classList.contains('sdr-closed'),!!document.querySelector('.sdr-tab'),j.bottom,innerHeight,document.querySelector('.stage img').getBoundingClientRect().height>20]})()")
                 check('公開サイト(スマホ): 最初は小さなカード(絵と▼だけ)で、画面の下半分は絵が見える', dr[0] == 'none' and dr[1] and dr[2] and dr[3] < dr[4] * 0.6 and dr[5], dr)
+                check('公開サイト: 入口の光り方を「星だけ」にすると、虹の輪が出ない(星は残る)', q.evaluate("getComputedStyle(document.querySelector('#sh .rb')).display") == 'none' and q.evaluate("getComputedStyle(document.querySelector('#sh .st')).display") != 'none')
                 q.click('.stage'); q.wait_for_timeout(300)
                 dr2 = q.evaluate("(()=>{return [getComputedStyle(document.querySelector('.jr')).display,getComputedStyle(document.getElementById('shl')).display,document.querySelector('.sdr-tab').getAttribute('aria-expanded')]})()")
                 check('公開サイト(スマホ): 小さなカードを押すと下に開き、入口は隠れる', dr2[0] != 'none' and dr2[1] == 'none' and dr2[2] == 'true', dr2)
@@ -401,6 +402,14 @@ try:
                 check('公開サイト(スマホ): ▲を押すと閉じて、絵と入口が戻る', q.evaluate("getComputedStyle(document.querySelector('.jr')).display") == 'none' and q.locator('#sh').is_visible())
                 q.click('#sh'); q.wait_for_selector('.sgrid')
                 check('公開サイト(スマホ): 最初の画面の入口を押すと隠しページが開く', '#/s/' in q.url)
+                q.go_back(); q.wait_for_selector('#sh'); jd['characters'][0]['secret']['hotFx'] = 'tap'; json.dump(jd, open(jp, 'w', encoding='utf-8'), ensure_ascii=False)
+                q.reload(); q.wait_for_selector('#sh'); q.wait_for_timeout(500)
+                g0 = float(q.evaluate("getComputedStyle(document.querySelector('#sh .glow')).opacity")); s0 = float(q.evaluate("getComputedStyle(document.querySelector('#sh .st')).opacity"))
+                q.click('#sh'); q.wait_for_timeout(450)
+                g1 = float(q.evaluate("getComputedStyle(document.querySelector('#sh .glow')).opacity")); s1 = float(q.evaluate("getComputedStyle(document.querySelector('#sh .st')).opacity")); mid = '#/s/' in q.url
+                check('公開サイト: 「押した瞬間だけ」にすると、ふだんは何も見えず、押すと星と光が出る', g0 < 0.05 and s0 < 0.05 and g1 > 0.5 and s1 > 0.5 and not mid, (g0, s0, g1, s1, mid))
+                q.wait_for_selector('.sgrid', timeout=4000)
+                check('公開サイト: 光ったあと、隠しページが開く', '#/s/' in q.url)
                 c2.close()
             finally:
                 web2.terminate()

@@ -372,9 +372,18 @@
     var im = bg.querySelector('img'), box1 = bg.querySelector('.sbi'), box2 = null, layer = null, portrait = window.innerHeight > window.innerWidth;
     if (withHot && hot) {
       layer = document.createElement('div'); layer.id = 'shl'; layer.className = 'shl';
-      layer.innerHTML = '<div class="sbi"><a id="sh" class="sh' + (s.hint === 'none' ? '' : ' tw') + '" href="#/s/' + encodeURIComponent(c.id) + '" aria-label="もうひとつのページ" style="left:' + (hot.x * 100) + '%;top:' + (hot.y * 100) + '%">' +
+      layer.innerHTML = '<div class="sbi"><a id="sh" class="sh' + (s.hint === 'none' || s.hotFx === 'tap' ? '' : ' tw') + (s.hotFx === 'noring' ? ' fx-noring' : s.hotFx === 'glow' ? ' fx-glow' : s.hotFx === 'tap' ? ' fx-tap' : '') + '" href="#/s/' + encodeURIComponent(c.id) + '" aria-label="もうひとつのページ" style="left:' + (hot.x * 100) + '%;top:' + (hot.y * 100) + '%">' +
         '<i class="glow"></i><i class="rb"></i><i class="st s1"></i><i class="st s2"></i><i class="st s3"></i><i class="st s4"></i></a></div>';
       document.body.appendChild(layer); box2 = layer.querySelector('.sbi');
+      if (s.hotFx === 'tap') {
+        var ta = layer.querySelector('#sh');
+        ta.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          if (ta.classList.contains('pop')) return;
+          ta.classList.add('pop');
+          setTimeout(function () { location.hash = '#/s/' + encodeURIComponent(c.id); }, 800);
+        });
+      }
     }
     // スマホ(縦長)では、最初は絵だけを全面で見せる。カードは、「▼」で開閉する。入口があるときは自動で閉じ、無いときは「閉じる」を選んだときだけ閉じる。
     if (withHot && portrait && s.drawer !== 'open' && (hot || s.drawer === 'closed')) addDrawer();

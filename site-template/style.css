@@ -207,6 +207,11 @@ body.sbg-on .back{background:rgba(11,13,23,.6)}
 .sh .st{width:13px;height:13px;background:#fff6d2;clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);filter:drop-shadow(0 0 4px rgba(255,246,210,.9))}
 .sh .s1{left:6%;top:10%}.sh .s2{right:2%;top:30%;width:9px;height:9px}.sh .s3{left:18%;bottom:2%;width:10px;height:10px}.sh .s4{right:14%;bottom:6%;width:15px;height:15px}
 .sh:hover .glow,.sh:focus-visible .glow,.sh:active .glow{opacity:.95}
+.sh.fx-tap .rb{display:none!important}
+.sh.fx-tap .glow,.sh.fx-tap .st{opacity:0!important;animation:none!important}
+.sh.fx-tap.pop .glow{opacity:.95!important;transition:opacity .35s ease}
+.sh.fx-tap.pop .st{opacity:1!important;transition:opacity .25s ease;animation:twk .8s ease-in-out infinite!important}
+.sh.fx-noring .rb,.sh.fx-glow .rb,.sh.fx-glow .st{display:none!important}
 .sh:hover .rb,.sh:focus-visible .rb,.sh:active .rb{opacity:.55}
 .sh:hover .st,.sh:focus-visible .st,.sh:active .st{opacity:1;animation:twk 1.5s ease-in-out infinite}
 .sh:hover .s2,.sh:focus-visible .s2{animation-delay:.35s}.sh:hover .s3,.sh:focus-visible .s3{animation-delay:.7s}.sh:hover .s4,.sh:focus-visible .s4{animation-delay:1.05s}

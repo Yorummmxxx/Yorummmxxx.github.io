@@ -130,7 +130,7 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
         else if (sbgSp && !shotSp) warnings.push('「' + c.name + '」の隠しページは、スマホ用の背景はありますが、スマホ用の「押す場所」が決まっていないため、スマホでは入口がありません。');
       }
       if (simgs.length || sbg || sbgSp) {
-      secret = { bg: sbg, hot: shot, bgSp: sbgSp, hotSp: shotSp, focusSp: okHot(sc.focusSp) ? { x: clamp01(sc.focusSp.x, 0.5), y: clamp01(sc.focusSp.y, 0.5) } : null, zoomSp: Number.isFinite(Number(sc.zoomSp)) ? Math.min(3, Math.max(1, Math.round(Number(sc.zoomSp) * 10) / 10)) : 1, title: oneLine(sc.title, 40), hint: sc.hint === 'none' ? 'none' : 'twinkle', drawer: sc.drawer === 'closed' || sc.drawer === 'open' ? sc.drawer : '', images: simgs };
+      secret = { bg: sbg, hot: shot, bgSp: sbgSp, hotSp: shotSp, focusSp: okHot(sc.focusSp) ? { x: clamp01(sc.focusSp.x, 0.5), y: clamp01(sc.focusSp.y, 0.5) } : null, zoomSp: Number.isFinite(Number(sc.zoomSp)) ? Math.min(3, Math.max(1, Math.round(Number(sc.zoomSp) * 10) / 10)) : 1, title: oneLine(sc.title, 40), hint: sc.hint === 'none' ? 'none' : 'twinkle', hotFx: sc.hotFx === 'noring' || sc.hotFx === 'glow' || sc.hotFx === 'tap' ? sc.hotFx : '', drawer: sc.drawer === 'closed' || sc.drawer === 'open' ? sc.drawer : '', images: simgs };
       }
     }
     const observed = validDate(c.observed) ? c.observed : '';
