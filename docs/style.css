@@ -174,6 +174,10 @@ body.cover-on header.top,body.cover-on #app,body.cover-on .foot{visibility:hidde
 .cv-hot{position:absolute;z-index:2;width:clamp(72px,20vmin,120px);height:clamp(72px,20vmin,120px);margin:0;padding:0;border:0;border-radius:50%;background:none;transform:translate(-50%,-50%);cursor:pointer;visibility:hidden;-webkit-tap-highlight-color:transparent}
 .cv-hot span{position:absolute;inset:18%;border-radius:50%;border:1px solid rgba(242,231,188,.75);box-shadow:0 0 18px rgba(242,231,188,.55),inset 0 0 14px rgba(242,231,188,.35);animation:hotp 2.8s ease-in-out infinite}
 .cv-hot:hover span,.cv-hot:focus-visible span{border-color:#fff;box-shadow:0 0 26px rgba(255,248,214,.85),inset 0 0 18px rgba(255,248,214,.5)}
+.cv-hot .cvs{position:absolute;left:50%;top:50%;width:var(--sz,12px);height:var(--sz,12px);margin:calc(var(--sz,12px) / -2) 0 0 calc(var(--sz,12px) / -2);background:#fff6d2;clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);filter:drop-shadow(0 0 5px rgba(255,246,210,.95));opacity:0;pointer-events:none;animation:cvburst .9s ease-out forwards}
+@keyframes cvburst{0%{opacity:0;transform:translate(0,0) scale(.2)}25%{opacity:1}60%{opacity:1;transform:translate(var(--dx),var(--dy)) scale(1.15) rotate(25deg)}100%{opacity:0;transform:translate(calc(var(--dx) * 1.25),calc(var(--dy) * 1.25)) scale(.4) rotate(60deg)}}
+.cv-hot.pop span{animation:none;border-color:#fff;box-shadow:0 0 34px rgba(255,248,214,.95),inset 0 0 22px rgba(255,248,214,.7);transition:box-shadow .3s ease}
+.cv-hot.pop .cv-tap{opacity:0;transition:opacity .3s ease;animation:none}
 .cv-hot:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @keyframes hotp{0%,100%{transform:scale(.82);opacity:.55}50%{transform:scale(1.08);opacity:1}}
 .sbg{position:fixed;inset:0;z-index:0;pointer-events:none;background:#0B0D17}

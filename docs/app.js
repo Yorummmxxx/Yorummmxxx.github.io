@@ -539,7 +539,23 @@
       h.style.top = (r.top + (r.height - dh) / 2 + hp.y * dh) + 'px';
       h.style.visibility = 'visible';
     };
-    if (hot) document.getElementById('cvh').onclick = go;
+    if (hot) {
+      // 押すと、星がきらきらと広がってから、先へ進む。
+      var hb = document.getElementById('cvh'), going = false;
+      hb.onclick = function () {
+        if (going) return; going = true;
+        var calm = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches;
+        if (calm) { go(); return; }
+        hb.classList.add('pop');
+        var n = 9, html = '';
+        for (var i = 0; i < n; i++) {
+          var a = (i / n) * Math.PI * 2 + (i % 2 ? 0.25 : -0.15), r = 46 + (i % 3) * 16;
+          html += '<i class="cvs" style="--dx:' + Math.round(Math.cos(a) * r) + 'px;--dy:' + Math.round(Math.sin(a) * r) + 'px;--sz:' + (9 + (i % 4) * 4) + 'px;animation-delay:' + (i * 40) + 'ms"></i>';
+        }
+        hb.insertAdjacentHTML('beforeend', html);
+        setTimeout(go, 950);
+      };
+    }
     var im0 = el.querySelector('.cv-img');
     if (im0) {
       if (im0.complete) place(); else im0.addEventListener('load', place);
