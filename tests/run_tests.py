@@ -1,6 +1,6 @@
 """完成条件の通しテスト。実際のブラウザで編集画面と公開サイトを操作して確認する。
 使い方: python3 run_tests.py <作業用フォルダ>"""
-import glob, hashlib, json, os, shutil, subprocess, sys, time, urllib.request, zipfile
+import glob, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.request, zipfile
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -78,6 +78,10 @@ try:
         page.mouse.click(hb['x'] + hb['width'] * 0.5, hb['y'] + hb['height'] * 0.4)
         page.wait_for_selector('[data-act=rmhot]')
         check('入口の位置を、画像をクリックして決められる', True)
+        # --- タブのアイコン ---
+        page.set_input_files('#favIn', orig['A'])
+        page.wait_for_function("document.querySelector('.iconprev img[src*=\"-icon.webp\"]')", timeout=30000)
+        check('タブのアイコンを画像から設定できる', page.locator('[data-act=rmfav]').count() == 1)
         # --- ホーム画面: スマホ用の入口・見せ方・近づける・文字の位置 ---
         page.locator('#cvhotsp img').scroll_into_view_if_needed(); sb = page.locator('#cvhotsp img').bounding_box()
         page.mouse.click(sb['x'] + sb['width'] * 0.7, sb['y'] + sb['height'] * 0.6); page.wait_for_selector('[data-act=rmcvhotsp]')
@@ -245,13 +249,16 @@ try:
     leaks = [s for s in ['ドラフトZZZ秘密'.encode(), b'DRAFTSECRET', cB['id'].encode()] + [i['id'].encode() for i in cB['images']] if s in blob]
     check('下書き(名前・プロンプト・画像・ID)が公開用ファイルに混ざっていない', not leaks, leaks)
     imgs = glob.glob(os.path.join(docs, 'images', '*.webp'))
-    check('公開画像は公開キャラ4枚×(本体+一覧用)+ミニアイコン1枚+ホーム画像1枚+隠しページ(PC背景1枚+スマホ背景1枚+画像2枚×2)=16ファイルだけ', len(imgs) == 16, len(imgs))
+    check('公開画像は公開キャラ4枚×(本体+一覧用)+ミニアイコン1枚+タブのアイコン1枚+ホーム画像1枚+隠しページ(PC背景1枚+スマホ背景1枚+画像2枚×2)=17ファイルだけ', len(imgs) == 17, len(imgs))
     sj = json.load(open(os.path.join(docs, 'data', 'site.json'), encoding='utf-8'))
     pc0 = sj['characters'][0]
     psec = pc0.get('secret') or {}
     check('公開データに隠しページ(背景・位置・見出し・画像2枚)が入る', psec.get('title') == 'SECRET GALLERY' and psec.get('bg', '').endswith('-cover.webp') and len(psec.get('images', [])) == 2 and abs(psec['hot']['x'] - 0.3) < 0.03 and psec.get('hint') == 'twinkle' and psec.get('bgSp', '').endswith('-cover.webp') and abs(psec['focusSp']['x'] - 0.34) < 0.03 and abs(psec['hotSp']['y'] - 0.4) < 0.03, psec)
     check('公開データに「公開する」の枠だけが入る(全文・服装のみ)', [q['label'] for q in pc0['prompts']] == ['全文', '服装のみ'] and pc0['prompts'][0]['body'] == PROMPT_A, pc0['prompts'])
     check('非公開の枠の本文が公開ファイルのどこにも無い', b'PRIVATEAPPEARANCE' not in blob and '容姿のみ'.encode() not in blob)
+    idx = open(os.path.join(projA, 'docs', 'index.html'), encoding='utf-8').read()
+    m_ic = re.search(r'<link rel="icon" type="image/webp" href="(images/[a-f0-9]+-icon\.webp)"', idx)
+    check('公開サイト: タブのアイコンが書き出され、index.htmlから指定される', bool(m_ic) and os.path.exists(os.path.join(projA, 'docs', m_ic.group(1))))
     check('公開データに古い形のprompt項目が残らない・観測日とアイコンが入る', 'prompt' not in pc0 and pc0['observed'] == '2026-11-20' and sj['site']['cover']['image'].endswith('-cover.webp') and sj['site']['cover']['button'] == '星図をひらく' and abs(sj['site']['cover']['hot']['y'] - 0.4) < 0.03 and sj['site']['cover']['showButton'] is False and pc0['icon'].endswith('-icon.webp') and sj['works'][0]['style'] == 'constellation')
     check('公開フォルダに private / 元画像の形式が無い', not any('private' in f for f in allfiles) and not any(f.lower().endswith(('.png', '.jpg', '.jpeg')) for f in allfiles))
     markers = [v.encode() for v in make_test_images.MARK.values()] + [b'NovelAI', b'stealth_', b'sampler', b'k_euler']
@@ -521,7 +528,7 @@ try:
 
     # ===== 復元(別のPCを想定して、空のフォルダに戻す) =====
     z = zipfile.ZipFile(zpath); names = z.namelist()
-    check('バックアップzipに文章と画像が入っている(data.json + 画像18ファイル)', 'data.json' in names and len([n for n in names if n.startswith('images/')]) == 18, names)
+    check('バックアップzipに文章と画像が入っている(data.json + 画像19ファイル)', 'data.json' in names and len([n for n in names if n.startswith('images/')]) == 19, names)
     check('バックアップに非公開プロンプトも入っている(復元で戻せる)', 'PRIVATEAPPEARANCE-ZZZ'.encode() in z.read('data.json'))
     projB = os.path.join(W, 'projB'); copy_proj(projB); srvB = start(projB, 4312)
     try:

@@ -53,6 +53,7 @@ function validateData(d) {
   }
   const cv = d.site && d.site.cover;
   if (cv && cv.image && !/^[a-f0-9]{8,32}$/.test(cv.image)) throw new Error('ホーム画像のIDが正しくありません');
+  if (d.site && d.site.icon && !/^[a-f0-9]{8,32}$/.test(d.site.icon)) throw new Error('タブのアイコンのIDが正しくありません');
   for (const c of d.characters) {
     if (!c.id || !/^[a-z0-9-]+$/i.test(c.id)) throw new Error('キャラのIDが正しくありません');
     if ((c.images || []).length > 20) throw new Error('「' + c.name + '」の画像が20枚を超えています');
@@ -145,6 +146,7 @@ function backupZip() {
   const files = [{ name: 'data.json', data: fs.readFileSync(DATA) }];
   const d = readData();
   const used = new Set();
+  if (d.site && /^[a-f0-9]{8,32}$/.test(d.site.icon || '')) used.add(d.site.icon + '-icon.webp');
   if (d.site && d.site.cover && /^[a-f0-9]{8,32}$/.test(d.site.cover.image || '')) used.add(d.site.cover.image + '-cover.webp');
   for (const c of d.characters) {
     for (const im of c.images || []) { used.add(im.id + '-full.webp'); used.add(im.id + '-thumb.webp'); }

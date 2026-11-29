@@ -185,6 +185,16 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
       imageCount++;
     } else warnings.push('ホーム画像が見つからないため、画像なしの表紙になります。');
   }
+  // タブのアイコン(任意)。WebPの小さな画像(256px)を使う。
+  let siteIcon = '';
+  if (site.icon && /^[a-f0-9]{8,32}$/.test(String(site.icon))) {
+    const ip = path.join(imagesDir, site.icon + '-icon.webp');
+    if (fs.existsSync(ip)) {
+      checkWebp(fs.readFileSync(ip));
+      fs.copyFileSync(ip, path.join(outDir, 'images', site.icon + '-icon.webp'));
+      siteIcon = 'images/' + site.icon + '-icon.webp';
+    } else warnings.push('タブのアイコンの画像が見つからないため、アイコンなしになります。');
+  }
   const siteOut = {
     cover: { use: cvIn.use !== false, image: coverImg, button: oneLine(cvIn.button, 24) || 'ENTER', tagline: oneLine(cvIn.tagline, 80),
       hot: coverImg && cvIn.hot && Number.isFinite(cvIn.hot.x) && Number.isFinite(cvIn.hot.y) ? { x: clamp01(cvIn.hot.x, 0.5), y: clamp01(cvIn.hot.y, 0.5) } : null,
@@ -214,8 +224,9 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
   }
 
   const tpl = fs.readFileSync(path.join(templateDir, 'index.html'), 'utf8');
-  const metaFor = (title, desc, url, img) =>
+  const metaFor = (title, desc, url, img, iconHref) =>
     [
+      iconHref ? '<link rel="icon" type="image/webp" href="' + esc(iconHref) + '">' : '',
       '<title>' + esc(title) + '</title>',
       '<meta name="description" content="' + esc(desc) + '">',
       '<meta property="og:type" content="website">',
@@ -230,7 +241,7 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
       img ? '<meta name="twitter:image" content="' + esc(img) + '">' : '',
     ].filter(Boolean).join('\n');
 
-  const indexMeta = metaFor(siteOut.title, oneLine(siteOut.intro, 120) || siteOut.title, base, base && ogFile ? base + 'og.webp' : '');
+  const indexMeta = metaFor(siteOut.title, oneLine(siteOut.intro, 120) || siteOut.title, base, base && ogFile ? base + 'og.webp' : '', siteIcon);
   fs.writeFileSync(path.join(outDir, 'index.html'), tpl.replace('<!--META-->', indexMeta));
   fs.copyFileSync(path.join(templateDir, 'style.css'), path.join(outDir, 'style.css'));
   fs.copyFileSync(path.join(templateDir, 'app.js'), path.join(outDir, 'app.js'));
@@ -243,7 +254,7 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
     const first = c.profile.length ? oneLine(c.profile[0].v, 100) : '';
     const desc = oneLine(c.title || first || siteOut.intro, 120) || siteOut.title;
     const img = base && c.images.length ? base + (c.images[c.cover] || c.images[0]).full : '';
-    const meta = metaFor((c.name || 'キャラクター') + ' | ' + siteOut.title, desc, base ? base + 'c/' + c.id + '/' : '', img);
+    const meta = metaFor((c.name || 'キャラクター') + ' | ' + siteOut.title, desc, base ? base + 'c/' + c.id + '/' : '', img, siteIcon ? '../../' + siteIcon : '');
     const to = '../../#/c/' + c.id;
     const html =
       '<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n' +

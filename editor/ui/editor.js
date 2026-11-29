@@ -215,6 +215,22 @@
     });
   }
 
+  function favChars() { return (D.characters || []).filter(function (c) { return c.icon && /^[a-f0-9]{8,32}$/.test(c.icon); }); }
+  function addFav(file) {
+    if (!file) return;
+    progress('タブのアイコンを処理中…(' + file.name + ')');
+    createImageBitmap(file).then(function (bmp) {
+      var m = Math.min(bmp.width, bmp.height), cv = document.createElement('canvas'); cv.width = cv.height = 256;
+      var x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, (bmp.width - m) / 2, (bmp.height - m) / 2, m, m, 0, 0, 256, 256);
+      return createImageBitmap(cv);
+    }, function () { throw new Error('画像として読み込めません'); })
+      .then(function (b2) { return makeVariant(b2, 256, 0.92, 'keep'); })
+      .then(function (r) {
+        var id = rid(12);
+        return api('/api/image?name=' + id + '-icon.webp', { method: 'POST', body: r.blob }).then(function () { D.site.icon = id; markDirty(); banner('タブのアイコンを設定しました。「公開用に書き出す」で、サイトに反映されます。', 'ok'); });
+      }).catch(function (e) { banner('アイコンを設定できませんでした: ' + e.message, 'err'); })
+      .then(function () { progress(''); render(); });
+  }
   function addCover(file) {
     if (!file) return;
     progress('ホーム画像を処理中…(' + file.name + ')');
@@ -356,6 +372,10 @@
       '<label for="s-cvbtn">ボタン/入口の文字</label><input type="text" id="s-cvbtn" data-cv="button" value="' + esc(cv.button) + '" style="max-width:300px">' +
       '<label for="s-cvtag">ひとこと(任意・タイトルの下に出ます)</label><input type="text" id="s-cvtag" data-cv="tagline" value="' + esc(cv.tagline) + '">' +
       '<label for="s-cvbs">画面下のボタン(入口の位置を決めたとき)</label><select id="s-cvbs" data-cv="showButton" data-rerender="1"><option value="0"' + (cv.showButton !== true ? ' selected' : '') + '>出さない(入口の近くに文字だけ浮かべる)</option><option value="1"' + (cv.showButton === true ? ' selected' : '') + '>下にもボタンを出す</option></select>' +
+      '<label>タブのアイコン(任意・ブラウザのタブや、ブックマークに出る小さな絵)</label><div class="iconrow"><span class="iconprev" style="border-radius:6px;width:64px;height:64px">' + (D.site.icon ? '<img src="/img/' + D.site.icon + '-icon.webp" alt="タブのアイコン">' : '') + '</span>' +
+      '<div><p class="hint" style="margin-top:0">' + (D.site.icon ? '設定済みです。' : '未設定です(ブラウザの標準の地球のマークになります)。') + '正方形の中央が使われます。小さく表示されるので、顔や、はっきりした形の絵がおすすめです。</p>' +
+      '<input type="file" id="favIn" accept="image/*"> ' + (D.site.icon ? '<button type="button" class="small danger" data-act="rmfav">アイコンを外す</button>' : '') +
+      (favChars().length ? '<div style="margin-top:6px"><label for="favChar" style="display:inline">キャラのミニアイコンから選ぶ: </label><select id="favChar"><option value="">選ぶ</option>' + favChars().map(function (c) { return '<option value="' + c.icon + '"' + (D.site.icon === c.icon ? ' selected' : '') + '>' + esc(c.name || '(名前なし)') + '</option>'; }).join('') + '</select></div>' : '') + '</div></div>' +
       '<label>ホーム画像(任意)</label><div class="iconrow"><span class="iconprev" style="border-radius:3px;width:90px;height:160px">' + (cv.image ? '<img src="/img/' + cv.image + '-cover.webp" alt="ホーム画像">' : '<span class="ph0"></span>') + '</span>' +
       '<div><p class="hint" style="margin-top:0">' + (cv.image ? '設定済みです。' : '未設定です(夜空にタイトルとボタンだけの表紙になります)。') + '縦長 9:16(1080×1920くらい)がおすすめです。背景が透明なPNGなら、夜空が後ろに見えます。大事な部分は中央に、下の4分の1は文字とボタンが載るので空けてください。</p>' +
       '<input type="file" id="coverIn" accept="image/*"> ' + (cv.image ? '<button type="button" class="small danger" data-act="rmcover">画像を外す</button>' : '') + '</div></div>' +
@@ -560,6 +580,8 @@
   main.addEventListener('input', onInput);
   main.addEventListener('change', function (e) {
     if (e.target.id === 'fileIn') { addImages(e.target.files); e.target.value = ''; }
+    if (e.target.id === 'favIn') { addFav(e.target.files[0]); e.target.value = ''; return; }
+    if (e.target.id === 'favChar') { D.site.icon = e.target.value; markDirty(); render(); return; }
     if (e.target.id === 'coverIn') { addCover(e.target.files[0]); e.target.value = ''; }
     if (e.target.id === 'secBgIn') { addSecBg(e.target.files[0], false); e.target.value = ''; }
     if (e.target.id === 'secBgSpIn') { addSecBg(e.target.files[0], true); e.target.value = ''; }
@@ -611,6 +633,8 @@
       D.site.cover.focusSp = null; markDirty(); render();
     } else if (act === 'rmhot') {
       D.site.cover.hot = null; markDirty(); render();
+    } else if (act === 'rmfav') {
+      D.site.icon = ''; markDirty(); render();
     } else if (act === 'rmcover') {
       D.site.cover.image = ''; D.site.cover.hot = null; D.site.cover.hotSp = null; D.site.cover.focusSp = null; markDirty(); render();
     } else if (act === 'rmicon') {
