@@ -302,7 +302,8 @@
     var prevC = pos > 0 ? all[pos - 1] : null, nextC = pos < all.length - 1 ? all[pos + 1] : null;
     var jnav = all.length > 1 ? '<div class="jnav"><a class="jb' + (prevC ? '' : ' dis') + '"' + (prevC ? ' href="#/c/' + esc(prevC.id) + '"' : ' aria-disabled="true"') + '>‹ 前のページ</a><span>' + (pos + 1) + ' / ' + all.length + '</span>' +
       '<a class="jb' + (nextC ? '' : ' dis') + '"' + (nextC ? ' href="#/c/' + esc(nextC.id) + '"' : ' aria-disabled="true"') + '>次のページ ›</a></div>' : '';
-    app.innerHTML = '<button class="back" id="bk" type="button">‹ ' + (state.view === 'chart' ? '星図へ戻る' : '一覧へ戻る') + '</button>' +
+    var topNext = all.length > 1 ? '<a class="jb jtop' + (nextC ? '' : ' dis') + '" id="jtn"' + (nextC ? ' href="#/c/' + esc(nextC.id) + '"' : ' aria-disabled="true"') + '>次のページ ›</a>' : '';
+    app.innerHTML = '<div class="toprow"><button class="back" id="bk" type="button">‹ ' + (state.view === 'chart' ? '星図へ戻る' : '一覧へ戻る') + '</button>' + topNext + '</div>' +
       '<div class="jbook"><div class="gal"><div class="stage">' +
       (c.images.length ? '<button class="zoom" id="zm" type="button" aria-label="画像を拡大"><img id="im" alt=""></button>' : '<span class="count">画像はまだありません</span>') + '</div>' +
       (many ? '<div class="pager"><button id="pv" type="button" aria-label="前の画像">‹ 前へ</button><span id="pn"></span><button id="nx" type="button" aria-label="次の画像">次へ ›</button></div>' : (c.images.length ? '<div class="pager"><span id="pn"></span></div>' : '')) +
@@ -315,7 +316,7 @@
       (c.profile.length ? '<dl class="prof">' + c.profile.map(function (p) { return '<div class="row">' + (p.k ? '<dt>' + esc(p.k) + '</dt>' : '') + '<dd>' + esc(p.v) + '</dd></div>'; }).join('') + '</dl>' : '') +
       prompts +
       '<div class="links">' + c.links.map(function (l) { return '<a href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener noreferrer">' + esc(l.label) + ' ↗</a>'; }).join('') +
-      '<button id="cu" type="button">このキャラのURLをコピー</button><span class="status" id="cus" role="status" aria-live="polite"></span></div></div></div>' + jnav;
+      '</div></div></div>' + jnav;
     var show = function () {
       var im = document.getElementById('im');
       if (im) { im.src = c.images[idx].full; im.alt = c.name + ' ' + (idx + 1); }
@@ -332,10 +333,6 @@
     Array.prototype.forEach.call(document.querySelectorAll('.prompt .copy'), function (b) {
       b.onclick = function () { copyText(c.prompts[Number(b.getAttribute('data-pi'))].body, b.nextElementSibling, 'コピーしました', 'コピーできませんでした。本文を長押しして選択してください'); };
     });
-    document.getElementById('cu').onclick = function () {
-      var u = new URL('c/' + c.id + '/', document.baseURI).href;
-      copyText(u, document.getElementById('cus'), 'URLをコピーしました', 'コピーできませんでした: ' + u);
-    };
     applySecretLayer(c, true);
     window.scrollTo(0, 0);
   }

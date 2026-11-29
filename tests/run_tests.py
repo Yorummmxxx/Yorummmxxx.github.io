@@ -446,6 +446,17 @@ try:
                 [c for c in jd4['characters'] if c['name'] == 'テストA'][0]['secret']['drawer'] = 'closed'; json.dump(jd4, open(jp4, 'w', encoding='utf-8'), ensure_ascii=False)
                 q4.reload(); q4.wait_for_selector('.jbook', state='attached'); q4.wait_for_timeout(400)
                 check('背景だけ(スマホ): 「いつも閉じる」を選ぶと、「▼」のカードで始まる', q4.locator('.sdr-tab').count() == 1 and not q4.locator('.jr').is_visible())
+                import copy as _cp
+                jd5 = json.load(open(jp4, encoding='utf-8')); ca = [c for c in jd5['characters'] if c['name'] == 'テストA'][0]; cz = _cp.deepcopy(ca); cz['id'] = 'c-dup00001'; cz['name'] = 'テストZ'; cz.pop('secret', None); jd5['characters'].append(cz)
+                ca['secret']['drawer'] = 'open'; json.dump(jd5, open(jp4, 'w', encoding='utf-8'), ensure_ascii=False)
+                q4.goto(f'http://127.0.0.1:4315/repo/#/c/{ca["id"]}'); q4.reload(); q4.wait_for_selector('.jbook'); q4.wait_for_timeout(400)
+                try: q4.wait_for_selector('#jtn', timeout=8000)
+                except Exception: print('DBG', q4.url, q4.evaluate('document.getElementById("app").innerHTML.slice(0,300)'), q4.evaluate('document.body.className')); raise
+                tn = q4.locator('#jtn'); tbk = q4.locator('#bk').bounding_box(); tb = tn.bounding_box()
+                q4.locator('.jnav .jb').last.scroll_into_view_if_needed(); nb = q4.locator('.jnav .jb').last.bounding_box(); q4.evaluate('window.scrollTo(0,0)')
+                check('公開サイト: 「次のページ」が、右上(戻るボタンと同じ段の右)と右下にある', tn.count() == 1 and tb['x'] > tbk['x'] + tbk['width'] and abs(tb['y'] - tbk['y']) < 20 and tb['x'] + tb['width'] > 340 and nb['x'] + nb['width'] > 340, (tbk, tb, nb))
+                tn.click(); q4.wait_for_timeout(400)
+                check('公開サイト: 右上の「次のページ」を押すと、次のキャラのページが開く', '#/c/c-dup00001' in q4.url and 'テストZ' in q4.inner_text('.dname'))
                 c4.close()
             finally:
                 web4.terminate()
@@ -500,8 +511,7 @@ try:
             pg.locator('.prompt summary').nth(1).click(); pg.locator('.prompt .copy').nth(1).click(); pg.wait_for_timeout(200)
             check('公開サイト: 2つ目の枠(服装のみ)はその枠の本文だけがコピーされる', pg.evaluate('navigator.clipboard.readText()') == 'silver coat, long cape')
             check('公開サイト: プロフィールの改行が保持され、空欄の項目は出ない', PROFILE_LONG.split('\n')[1] in pg.inner_text('.prof') and pg.locator('.prof .row').count() == 3, pg.locator('.prof .row').count())
-            pg.click('#cu'); pg.wait_for_timeout(200); cu = pg.evaluate('navigator.clipboard.readText()')
-            check('公開サイト: キャラのURLをコピーできる(キャラ別ページのURL)', cu == f'{S}/repo/c/{wp["id"]}/', cu)
+            check('公開サイト: 「このキャラのURLをコピー」ボタンは無い', pg.locator('#cu').count() == 0 and 'URLをコピー' not in pg.inner_text('.jbook'))
             pg.click('#bk'); pg.wait_for_selector('.cc')
             st = pg.evaluate("[document.querySelector('.chip[aria-pressed=true]').textContent, window.scrollY]")
             check('公開サイト: 一覧に戻ると絞り込みとスクロール位置が残る', '月影' in st[0] and abs(st[1] - 120) < 5, st)
