@@ -82,6 +82,10 @@ try:
         page.set_input_files('#favIn', orig['A'])
         page.wait_for_function("document.querySelector('.iconprev img[src*=\"-icon.webp\"]')", timeout=30000)
         check('タブのアイコンを画像から設定できる', page.locator('[data-act=rmfav]').count() == 1)
+        page.set_input_files('#ogIn', orig['B'])
+        try: page.wait_for_function("document.querySelector('img[src*=\"-og.webp\"]')", timeout=15000)
+        except Exception: print('DBG', page.inner_text('#banner'), page.locator('#ogIn').count()); raise
+        check('共有画像を、アップロードして設定できる', page.locator('[data-act=rmog]').count() == 1)
         # --- ホーム画面: スマホ用の入口・見せ方・近づける・文字の位置 ---
         page.locator('#cvhotsp img').scroll_into_view_if_needed(); sb = page.locator('#cvhotsp img').bounding_box()
         page.mouse.click(sb['x'] + sb['width'] * 0.7, sb['y'] + sb['height'] * 0.6); page.wait_for_selector('[data-act=rmcvhotsp]')
@@ -287,6 +291,9 @@ try:
     ogm = open(os.path.join(docs, 'c', wp['id'], 'index.html'), encoding='utf-8').read()
     check('キャラ別ページにXプレビュー用の情報(og:title/og:image)がある', 'og:title' in ogm and 'https://example.github.io/yoru/images/' in ogm and os.path.exists(os.path.join(docs, 'og.webp')))
     idx = open(os.path.join(docs, 'index.html'), encoding='utf-8').read()
+    from PIL import Image as _Im
+    _og = _Im.open(os.path.join(docs, 'og.webp')); ogb = open(os.path.join(docs, 'og.webp'), 'rb').read()
+    check('アップロードした共有画像が、1200×630のWebPで書き出され、生成情報を含まない', _og.size == (1200, 630) and ogb[:4] == b'RIFF' and b'EXIF' not in ogb and b'XMP' not in ogb and b'iTXt' not in ogb, _og.size)
     check('トップにXプレビュー用の情報がある', 'twitter:card' in idx and 'og:image' in idx)
 
     # ===== サーバー側の入口チェック(EXIF付きWebPを拒否) =====
@@ -551,7 +558,7 @@ try:
 
     # ===== 復元(別のPCを想定して、空のフォルダに戻す) =====
     z = zipfile.ZipFile(zpath); names = z.namelist()
-    check('バックアップzipに文章と画像が入っている(data.json + 画像19ファイル)', 'data.json' in names and len([n for n in names if n.startswith('images/')]) == 19, names)
+    check('バックアップzipに文章と画像が入っている(data.json + 画像20ファイル)', 'data.json' in names and len([n for n in names if n.startswith('images/')]) == 20, names)
     check('バックアップに非公開プロンプトも入っている(復元で戻せる)', 'PRIVATEAPPEARANCE-ZZZ'.encode() in z.read('data.json'))
     projB = os.path.join(W, 'projB'); copy_proj(projB); srvB = start(projB, 4312)
     try:

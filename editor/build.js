@@ -214,7 +214,12 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
 
   // 共有画像
   let ogFile = '';
-  if (base && outChars.length) {
+  const ogUp = site.shareImage && /^[a-f0-9]{8,32}$/.test(String(site.shareImage)) ? path.join(imagesDir, site.shareImage + '-og.webp') : '';
+  if (base && ogUp && fs.existsSync(ogUp)) {
+    checkWebp(fs.readFileSync(ogUp));
+    fs.copyFileSync(ogUp, path.join(outDir, 'og.webp'));
+    ogFile = 'og.webp';
+  } else if (base && outChars.length) {
     const pick = outChars.find((c) => c.id === site.shareCharId && c.images.length) || outChars.find((c) => c.images.length);
     if (pick) {
       const im = pick.images[pick.cover] || pick.images[0];

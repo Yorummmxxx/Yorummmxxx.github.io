@@ -66,7 +66,7 @@
 
   // ---------- 読み込み・保存 ----------
   function fill(d) {
-    d.site = Object.assign({ title: 'YORU.OC ARCHIVE', intro: '', authorName: '', authorBio: '', xUrl: '', baseUrl: '', shareCharId: '' }, d.site || {});
+    d.site = Object.assign({ title: 'YORU.OC ARCHIVE', intro: '', authorName: '', authorBio: '', xUrl: '', baseUrl: '', shareCharId: '', shareImage: '' }, d.site || {});
     d.site.cover = Object.assign({ use: true, image: '', button: 'ENTER', tagline: '', hot: null, hotSp: null, focusSp: null, zoomSp: 1, textPos: 'bottom', showButton: false }, d.site.cover || {});
     d.works = d.works || []; d.characters = d.characters || [];
     d.works.forEach(function (w) { w.sections = w.sections || []; w.status = w.status || 'draft'; w.style = w.style === 'dust' ? 'dust' : 'constellation'; });
@@ -216,6 +216,22 @@
   }
 
   function favChars() { return (D.characters || []).filter(function (c) { return c.icon && /^[a-f0-9]{8,32}$/.test(c.icon); }); }
+  function addOg(file) {
+    if (!file) return;
+    progress('共有画像を処理中…(' + file.name + ')');
+    createImageBitmap(file).then(function (bmp) {
+      var W = 1200, H = 630, k = Math.max(W / bmp.width, H / bmp.height), sw = W / k, sh = H / k;
+      var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      var x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, W, H);
+      return createImageBitmap(cv);
+    }, function () { throw new Error('画像として読み込めません'); })
+      .then(function (b2) { return makeVariant(b2, 1200, 0.9, 'keep'); })
+      .then(function (r) {
+        var id = rid(12);
+        return api('/api/image?name=' + id + '-og.webp', { method: 'POST', body: r.blob }).then(function () { D.site.shareImage = id; markDirty(); banner('共有画像を設定しました。公開サイトのURLが入っていると、「公開用に書き出す」で反映されます。', 'ok'); });
+      }).catch(function (e) { banner('共有画像を設定できませんでした: ' + e.message, 'err'); })
+      .then(function () { progress(''); render(); });
+  }
   function addFav(file) {
     if (!file) return;
     progress('タブのアイコンを処理中…(' + file.name + ')');
@@ -397,7 +413,11 @@
       '<h2>Xで共有したときの表示</h2>' +
       '<label for="s-base">公開サイトのURL(例: https://ユーザー名.github.io/リポジトリ名/)</label><input type="url" id="s-base" data-s="baseUrl" value="' + esc(s.baseUrl) + '">' +
       '<p class="hint">GitHub Pagesの公開URLを入れると、XにURLを貼ったときに画像と説明が付きます。空欄でも公開はできます。</p>' +
-      '<label for="s-share">サイト共通の共有画像に使うキャラ(表紙画像が使われます)</label><select id="s-share" data-s="shareCharId">' + opts + '</select></div>';
+      '<label for="s-share">サイト共通の共有画像に使うキャラ(表紙画像が使われます)</label><select id="s-share" data-s="shareCharId">' + opts + '</select>' +
+      '<label>共有画像をアップロードする(任意・これを使うと、上のキャラの設定より優先されます)</label>' +
+      '<div class="iconrow"><span class="iconprev" style="border-radius:4px;width:190px;height:100px">' + (s.shareImage ? '<img src="/img/' + s.shareImage + '-og.webp" alt="共有画像" style="width:100%;height:100%;object-fit:cover">' : '') + '</span>' +
+      '<div><p class="hint" style="margin-top:0">' + (s.shareImage ? 'アップロードした画像を使っています。' : '未設定です(上のキャラの画像を使います)。') + '横長(1200×630が目安)の画像がおすすめです。違う形の画像は、中央が使われます。元の画像は変更されず、生成情報は取り除かれます。</p>' +
+      '<input type="file" id="ogIn" accept="image/*"> ' + (s.shareImage ? '<button type="button" class="small danger" data-act="rmog">アップロードした画像を外す</button>' : '') + '</div></div></div>';
   }
   function statusSel(attr, v, what) {
     return '<label>公開の状態</label><select ' + attr + ' data-rerender="1"><option value="draft"' + (v !== 'published' ? ' selected' : '') + '>下書き(公開されません)</option><option value="published"' + (v === 'published' ? ' selected' : '') + '>公開する</option></select>' +
@@ -581,6 +601,7 @@
   main.addEventListener('input', onInput);
   main.addEventListener('change', function (e) {
     if (e.target.id === 'fileIn') { addImages(e.target.files); e.target.value = ''; }
+    if (e.target.id === 'ogIn') { addOg(e.target.files[0]); e.target.value = ''; return; }
     if (e.target.id === 'favIn') { addFav(e.target.files[0]); e.target.value = ''; return; }
     if (e.target.id === 'favChar') { D.site.icon = e.target.value; markDirty(); render(); return; }
     if (e.target.id === 'coverIn') { addCover(e.target.files[0]); e.target.value = ''; }
@@ -634,6 +655,8 @@
       D.site.cover.focusSp = null; markDirty(); render();
     } else if (act === 'rmhot') {
       D.site.cover.hot = null; markDirty(); render();
+    } else if (act === 'rmog') {
+      D.site.shareImage = ''; markDirty(); render();
     } else if (act === 'rmfav') {
       D.site.icon = ''; markDirty(); render();
     } else if (act === 'rmcover') {

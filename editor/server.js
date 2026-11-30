@@ -53,6 +53,7 @@ function validateData(d) {
   }
   const cv = d.site && d.site.cover;
   if (cv && cv.image && !/^[a-f0-9]{8,32}$/.test(cv.image)) throw new Error('ホーム画像のIDが正しくありません');
+  if (d.site && d.site.shareImage && !/^[a-f0-9]{8,32}$/.test(d.site.shareImage)) throw new Error('共有画像のIDが正しくありません');
   if (d.site && d.site.icon && !/^[a-f0-9]{8,32}$/.test(d.site.icon)) throw new Error('タブのアイコンのIDが正しくありません');
   for (const c of d.characters) {
     if (!c.id || !/^[a-z0-9-]+$/i.test(c.id)) throw new Error('キャラのIDが正しくありません');
@@ -147,6 +148,7 @@ function backupZip() {
   const d = readData();
   const used = new Set();
   if (d.site && /^[a-f0-9]{8,32}$/.test(d.site.icon || '')) used.add(d.site.icon + '-icon.webp');
+  if (d.site && /^[a-f0-9]{8,32}$/.test(d.site.shareImage || '')) used.add(d.site.shareImage + '-og.webp');
   if (d.site && d.site.cover && /^[a-f0-9]{8,32}$/.test(d.site.cover.image || '')) used.add(d.site.cover.image + '-cover.webp');
   for (const c of d.characters) {
     for (const im of c.images || []) { used.add(im.id + '-full.webp'); used.add(im.id + '-thumb.webp'); }
@@ -212,7 +214,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p.startsWith('/img/')) {
       const name = p.slice(5);
-      if (!/^[a-f0-9]{8,32}-(full|thumb|icon|cover)\.webp$/.test(name)) return send(res, 404, 'Not found');
+      if (!/^[a-f0-9]{8,32}-(full|thumb|icon|cover|og)\.webp$/.test(name)) return send(res, 404, 'Not found');
       return serveFile(res, path.join(IMGS, name));
     }
     if (p.startsWith('/preview')) {
@@ -234,7 +236,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/image' && req.method === 'POST') {
         const name = url.searchParams.get('name') || '';
-        if (!/^[a-f0-9]{8,32}-(full|thumb|icon|cover)\.webp$/.test(name)) return json(res, 400, { ok: false, error: '画像名が正しくありません' });
+        if (!/^[a-f0-9]{8,32}-(full|thumb|icon|cover|og)\.webp$/.test(name)) return json(res, 400, { ok: false, error: '画像名が正しくありません' });
         const buf = await readBody(req, 25 * 1024 * 1024);
         const info = checkWebp(buf);
         fs.writeFileSync(path.join(IMGS, name), buf);
@@ -261,7 +263,7 @@ const server = http.createServer(async (req, res) => {
         const imgs = [];
         for (const f of files) {
           if (f.name === 'data.json') continue;
-          const m = /^images\/([a-f0-9]{8,32}-(full|thumb|icon|cover)\.webp)$/.exec(f.name);
+          const m = /^images\/([a-f0-9]{8,32}-(full|thumb|icon|cover|og)\.webp)$/.exec(f.name);
           if (!m) throw new Error('想定外のファイルが入っています: ' + f.name);
           checkWebp(f.data);
           imgs.push({ name: m[1], data: f.data });
