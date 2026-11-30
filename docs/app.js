@@ -302,7 +302,8 @@
     var prevC = pos > 0 ? all[pos - 1] : null, nextC = pos < all.length - 1 ? all[pos + 1] : null;
     var jnav = all.length > 1 ? '<div class="jnav"><a class="jb' + (prevC ? '' : ' dis') + '"' + (prevC ? ' href="#/c/' + esc(prevC.id) + '"' : ' aria-disabled="true"') + '>‹ 前のページ</a><span>' + (pos + 1) + ' / ' + all.length + '</span>' +
       '<a class="jb' + (nextC ? '' : ' dis') + '"' + (nextC ? ' href="#/c/' + esc(nextC.id) + '"' : ' aria-disabled="true"') + '>次のページ ›</a></div>' : '';
-    var topNext = all.length > 1 ? '<a class="jb jtop' + (nextC ? '' : ' dis') + '" id="jtn"' + (nextC ? ' href="#/c/' + esc(nextC.id) + '"' : ' aria-disabled="true"') + '>次のページ ›</a>' : '';
+    var topNext = all.length > 1 ? '<span class="tnav"><a class="jb jtop' + (prevC ? '' : ' dis') + '" id="jtp" aria-label="前のページ"' + (prevC ? ' href="#/c/' + esc(prevC.id) + '"' : ' aria-disabled="true"') + '>‹ 前</a>' +
+      '<a class="jb jtop' + (nextC ? '' : ' dis') + '" id="jtn" aria-label="次のページ"' + (nextC ? ' href="#/c/' + esc(nextC.id) + '"' : ' aria-disabled="true"') + '>次 ›</a></span>' : '';
     app.innerHTML = '<div class="toprow"><button class="back" id="bk" type="button">‹ ' + (state.view === 'chart' ? '星図へ戻る' : '一覧へ戻る') + '</button>' + topNext + '</div>' +
       '<div class="jbook"><div class="gal"><div class="stage">' +
       (c.images.length ? '<button class="zoom" id="zm" type="button" aria-label="画像を拡大"><img id="im" alt=""></button>' : '<span class="count">画像はまだありません</span>') + '</div>' +

@@ -455,8 +455,10 @@ try:
                 tn = q4.locator('#jtn'); tbk = q4.locator('#bk').bounding_box(); tb = tn.bounding_box()
                 q4.locator('.jnav .jb').last.scroll_into_view_if_needed(); nb = q4.locator('.jnav .jb').last.bounding_box(); q4.evaluate('window.scrollTo(0,0)')
                 check('公開サイト: 「次のページ」が、右上(戻るボタンと同じ段の右)と右下にある', tn.count() == 1 and tb['x'] > tbk['x'] + tbk['width'] and abs(tb['y'] - tbk['y']) < 20 and tb['x'] + tb['width'] > 340 and nb['x'] + nb['width'] > 340, (tbk, tb, nb))
+                tp0 = q4.locator('#jtp'); tpb = tp0.bounding_box()
+                check('公開サイト: 右上に「‹ 前」もあり、「次 ›」の左に並ぶ(最初のページでは薄くて押せない)', tp0.count() == 1 and tpb['x'] + tpb['width'] <= tb['x'] and abs(tpb['y'] - tb['y']) < 4 and 'dis' in (tp0.get_attribute('class') or ''), (tpb, tb))
                 tn.click(); q4.wait_for_timeout(400)
-                check('公開サイト: 右上の「次のページ」を押すと、次のキャラのページが開く', '#/c/c-dup00001' in q4.url and 'テストZ' in q4.inner_text('.dname'))
+                check('公開サイト: 右上の「次 ›」を押すと、次のキャラのページが開き、そこの右上の「‹ 前」で戻れる', '#/c/c-dup00001' in q4.url and 'テストZ' in q4.inner_text('.dname') and (q4.click('#jtp'), q4.wait_for_timeout(400), 'テストA' in q4.inner_text('.dname'))[2])
                 c4.close()
             finally:
                 web4.terminate()

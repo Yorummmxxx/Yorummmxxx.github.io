@@ -57,7 +57,8 @@ nav.gnav a[aria-current=page]{color:var(--text);border-color:var(--accent)}
 .wk b{font-size:16px;font-weight:500}.wk span{display:block;color:var(--sub);font-size:13px;margin-top:4px}
 .toprow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:18px 0 6px}
 .toprow .back{margin:0}
-.toprow .jb{border:1px solid var(--line);border-radius:3px;padding:9px 16px;min-height:40px;display:inline-flex;align-items:center;color:var(--text);text-decoration:none;font-size:14px;margin-left:auto}
+.tnav{display:flex;gap:8px;margin-left:auto}
+.toprow .jb{border:1px solid var(--line);border-radius:3px;padding:9px 16px;min-height:40px;display:inline-flex;align-items:center;color:var(--text);text-decoration:none;font-size:14px}
 .toprow .jb:hover{border-color:var(--accent)}
 .toprow .jb.dis{opacity:.35;pointer-events:none}
 body.sbg-on .toprow .jb{background:rgba(11,13,23,.6)}
