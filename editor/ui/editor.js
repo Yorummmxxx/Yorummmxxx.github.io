@@ -69,7 +69,7 @@
     d.site = Object.assign({ title: 'YORU.OC ARCHIVE', intro: '', authorName: '', authorBio: '', xUrl: '', baseUrl: '', shareCharId: '', shareImage: '' }, d.site || {});
     d.site.cover = Object.assign({ use: true, image: '', button: 'ENTER', tagline: '', hot: null, hotSp: null, focusSp: null, zoomSp: 1, textPos: 'bottom', showButton: false }, d.site.cover || {});
     d.works = d.works || []; d.characters = d.characters || [];
-    d.works.forEach(function (w) { w.sections = w.sections || []; w.status = w.status || 'draft'; w.style = w.style === 'dust' ? 'dust' : 'constellation'; });
+    d.works.forEach(function (w) { w.sections = w.sections || []; w.status = w.status || 'draft'; w.style = w.style === 'dust' ? 'dust' : 'constellation'; if (!w.layout || typeof w.layout !== 'object' || Array.isArray(w.layout)) delete w.layout; });
     d.characters.forEach(function (c) { c.secret = Object.assign({ use: false, bg: '', hot: null, bgSp: '', hotSp: null, focusSp: null, zoomSp: 1, drawer: '', hotFx: '', title: '', hint: 'twinkle', images: [] }, c.secret || {}); c.secret.images = c.secret.images || []; c.profile = c.profile || []; c.links = c.links || []; c.images = c.images || []; c.focus = c.focus || { x: 0.5, y: 0.25 }; c.status = c.status || 'draft';
       // 以前の「キャラプロンプト」は、1つ目の枠(見出し「全文」・公開)として引き継ぐ
       if (!Array.isArray(c.prompts)) c.prompts = String(c.prompt || '').trim() ? [{ label: '全文', body: String(c.prompt), pub: true }] : [];
@@ -373,11 +373,14 @@
   }
 
   // ---------- 画面 ----------
+  var lastTab = '';
   function render() {
+    var keepY = window.scrollY, oldLp = $('.listpane'), keepLp = oldLp ? oldLp.scrollTop : 0, same = lastTab === tab; lastTab = tab;
     Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (b) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     if (!D) return;
     main.innerHTML = tab === 'site' ? siteHTML() : tab === 'works' ? worksHTML() : tab === 'chars' ? charsHTML() : backupHTML();
     if (tab === 'chars') { updateCrop(); secWarn(); } else if (tab === 'site') placePhBox(null);
+    if (same) { var nlp = $('.listpane'); if (nlp) nlp.scrollTop = keepLp; window.scrollTo(0, keepY); }
   }
   function siteHTML() {
     var s = D.site;
@@ -423,10 +426,12 @@
     return '<label>公開の状態</label><select ' + attr + ' data-rerender="1"><option value="draft"' + (v !== 'published' ? ' selected' : '') + '>下書き(公開されません)</option><option value="published"' + (v === 'published' ? ' selected' : '') + '>公開する</option></select>' +
       (v !== 'published' ? '<p class="hint">この' + what + 'は「公開用に書き出す」に含まれません。プレビューでは確認できます。</p>' : '');
   }
-  function listItem(kind, i, arr, sel, inner) {
-    return '<div class="item' + (sel ? ' sel' : '') + '"><button type="button" class="pick" data-act="pick" data-list="' + kind + '" data-i="' + i + '">' + inner + '</button>' +
-      '<div class="mv"><button type="button" class="small" data-act="mv" data-list="' + kind + '" data-i="' + i + '" data-d="-1" aria-label="上へ"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
-      '<button type="button" class="small" data-act="mv" data-list="' + kind + '" data-i="' + i + '" data-d="1" aria-label="下へ"' + (i === arr.length - 1 ? ' disabled' : '') + '>↓</button></div></div>';
+  // nb: 同じグループ内の前後(全体の番号)と、グループ内の順番。作品の一覧など、グループのない一覧では省略
+  function listItem(kind, i, arr, sel, inner, nb) {
+    nb = nb || { p: i > 0 ? i - 1 : -1, n: i < arr.length - 1 ? i + 1 : -1, no: i + 1 };
+    return '<div class="item' + (sel ? ' sel' : '') + '" data-kind="' + kind + '" data-i="' + i + '"><span class="grip" data-kind="' + kind + '" data-i="' + i + '" title="つかんで上下に動かすと、順番を変えられます" aria-hidden="true">⠿<small>' + nb.no + '</small></span><button type="button" class="pick" data-act="pick" data-list="' + kind + '" data-i="' + i + '">' + inner + '</button>' +
+      '<div class="mv"><button type="button" class="small" data-act="mv" data-list="' + kind + '" data-i="' + i + '" data-j="' + nb.p + '" aria-label="上へ"' + (nb.p < 0 ? ' disabled' : '') + '>↑</button>' +
+      '<button type="button" class="small" data-act="mv" data-list="' + kind + '" data-i="' + i + '" data-j="' + nb.n + '" aria-label="下へ"' + (nb.n < 0 ? ' disabled' : '') + '>↓</button></div></div>';
   }
   function pill(st) { return '<span class="pill ' + (st === 'published' ? 'pub">公開' : 'drf">下書き') + '</span>'; }
   function worksHTML() {
@@ -438,23 +443,177 @@
       '<label for="w-en">英字表記(任意)</label><input type="text" id="w-en" data-w="en" value="' + esc(w.en || '') + '">' +
       '<label for="w-style">星図での見え方</label><select id="w-style" data-w="style"><option value="constellation"' + (w.style !== 'dust' ? ' selected' : '') + '>星座にする(星を線でつなぐ)</option><option value="dust"' + (w.style === 'dust' ? ' selected' : '') + '>星屑にする(線なしでちらばらせる)</option></select>' +
       '<p class="hint">人数の多い作品や、一人ひとりが別々のお話の作品は「星屑」が向いています。</p>' +
+      starsHTML(w) +
       '<label for="w-bl">一覧に出る短い紹介</label><input type="text" id="w-bl" data-w="blurb" value="' + esc(w.blurb || '') + '">' +
       '<h2>世界観の紹介(見出しと本文を自由に追加)</h2>' +
       w.sections.map(function (s, i) {
         return '<div class="prow"><input type="text" data-sec="' + i + ':h" value="' + esc(s.h) + '" placeholder="見出し(例: 世界観)" aria-label="見出し">' + ta('data-sec="' + i + ':b" aria-label="本文"', s.b, 3) +
           '<div class="btns"><button type="button" class="small" data-act="mv" data-list="secs" data-i="' + i + '" data-d="-1">↑</button><button type="button" class="small" data-act="mv" data-list="secs" data-i="' + i + '" data-d="1">↓</button><button type="button" class="small danger" data-act="rm" data-list="secs" data-i="' + i + '">削除</button></div></div>';
       }).join('') + '<button type="button" data-act="add" data-list="secs">見出しと本文を追加</button>' +
+      '<h2>プロンプトの一括切り替え</h2><p class="hint">この作品に入っているキャラ全員の、プロンプトの公開/非公開をまとめて切り替えます。本文が空の枠は変わりません。</p>' + bulkHTML(workChars(w), 'この作品のキャラ全員') +
       '<div class="dangerzone"><button type="button" class="danger" data-act="rm" data-list="works" data-i="' + D.works.indexOf(w) + '">この作品を削除</button></div></div>';
     return '<div class="cols"><div class="listpane"><div class="head"><b>作品</b><button type="button" class="primary small" data-act="add" data-list="works">作品を追加</button></div>' + list + '</div>' + edit + '</div>';
   }
+  // ---------- 一覧のドラッグ&ドロップ並べ替え ----------
+  var rdrag = null;
+  document.addEventListener('pointerdown', function (e) {
+    var g = e.target.closest && e.target.closest('.grip'); if (!g) return;
+    var lp = g.closest('.listpane'); if (!lp) return;
+    var box = g.closest('.lgroup') || lp, items = Array.prototype.slice.call(box.querySelectorAll('.item')), from = items.indexOf(g.closest('.item'));
+    rdrag = { kind: g.dataset.kind, items: items, from: from, to: from, lp: lp };
+    try { g.setPointerCapture(e.pointerId); } catch (x) { /* 無視 */ }
+    g.closest('.item').classList.add('dragging'); e.preventDefault();
+  });
+  function dragMove(e) {
+    if (!rdrag) return;
+    var items = rdrag.items, to = rdrag.from;
+    items.forEach(function (it) { it.classList.remove('dropbefore', 'dropafter'); });
+    for (var k = 0; k < items.length; k++) { var r = items[k].getBoundingClientRect(); if (e.clientY >= r.top && e.clientY < r.bottom) { to = k; break; } if (k === items.length - 1 && e.clientY >= r.bottom) to = k; if (k === 0 && e.clientY < r.top) { to = 0; break; } }
+    rdrag.to = to;
+    if (to !== rdrag.from) items[to].classList.add(to > rdrag.from ? 'dropafter' : 'dropbefore');
+    var lr = rdrag.lp.getBoundingClientRect();
+    if (e.clientY < lr.top + 40) rdrag.lp.scrollTop -= 14; else if (e.clientY > lr.bottom - 40) rdrag.lp.scrollTop += 14;
+    if (e.clientY < 50) window.scrollBy(0, -12); else if (e.clientY > window.innerHeight - 50) window.scrollBy(0, 12);
+  }
+  document.addEventListener('pointermove', dragMove);
+  function dragEnd(e) {
+    if (!rdrag) return;
+    var d = rdrag; rdrag = null;
+    d.items.forEach(function (it) { it.classList.remove('dragging', 'dropbefore', 'dropafter'); });
+    if (e && e.type === 'pointercancel') return;
+    if (d.to !== d.from) {
+      var arr = arrOf(d.kind), A = Number(d.items[d.from].dataset.i), B = Number(d.items[d.to].dataset.i);
+      if (arr) { var x = arr.splice(A, 1)[0]; arr.splice(B, 0, x); markDirty(); render(); }
+    }
+  }
+  document.addEventListener('pointerup', dragEnd); document.addEventListener('pointercancel', dragEnd);
+
+  // ---------- 星の並び(手動) ----------
+  var SB_R = 0.42, selDot = '';
+  function r3(v) { return Math.round(v * 1000) / 1000; }
+  function slotPos(i, n) { var a = -Math.PI / 2 + i * 2 * Math.PI / Math.max(1, n); return n === 1 ? [0.5, 0.5] : [r3(0.5 + Math.cos(a) * 0.3), r3(0.5 + Math.sin(a) * 0.3)]; }
+  // 公開サイトが星図に出すキャラ(公開中のキャラ)だけが対象
+  function workChars(w) { return D.characters.filter(function (c) { return c.workId === w.id; }); }
+  function starChars(w) { return workChars(w).filter(function (c) { return c.status === 'published'; }); }
+  function sitePages() {
+    var pw = D.works.filter(function (w) { return w.status === 'published'; }), ids = {}, out = [];
+    pw.forEach(function (w) { ids[w.id] = 1; var cs = D.characters.filter(function (c) { return c.status === 'published' && c.workId === w.id; }); if (cs.length) out.push({ id: w.id, style: w.style === 'dust' ? 'dust' : 'constellation', chars: cs }); });
+    var none = D.characters.filter(function (c) { return c.status === 'published' && !ids[c.workId]; });
+    if (none.length) out.push({ id: '_none', style: 'dust', chars: none });
+    return out;
+  }
+  // 自動のときの星の位置(公開サイトと同じ計算)。作品が下書きなどで星図に出ないときは null
+  function autoPos(w) {
+    if (!window.YoruStars) return null;
+    var P = sitePages(), pi = -1; P.forEach(function (x, k) { if (x.id === w.id) pi = k; }); if (pi < 0) return null;
+    var r = window.YoruStars.auto(P, pi);
+    return { pts: r.c.map(function (q) { return [r3(q[0] / 800), r3(q[1] / 800)]; }), lab: r.lab[1] / 800 };
+  }
+  function syncLayout(w) {
+    if (!w.layout) return;
+    var cs = starChars(w), ap = autoPos(w), keep = {};
+    cs.forEach(function (c, i) { var p = w.layout[c.id]; keep[c.id] = (Array.isArray(p) && isFinite(p[0]) && isFinite(p[1])) ? p : (ap && ap.pts[i]) || slotPos(i, cs.length); });
+    w.layout = keep;
+  }
+  function starsHTML(w) {
+    var cs = starChars(w), h = '<h2>星図での星の並び</h2>';
+    if (!cs.length) return h + '<p class="hint">この作品に「公開」のキャラがいると、ここで星の位置を決められます(星図に出るのは公開中のキャラだけです)。</p>';
+    var ap = autoPos(w), manual = !!w.layout; if (manual) syncLayout(w);
+    var lab = manual || !ap ? (w.style === 'dust' && cs.length > 5 ? 0.115 : 0.1875) : ap.lab / 1;
+    var pos = function (c, i) { return manual ? w.layout[c.id] : (ap && ap.pts[i]) || slotPos(i, cs.length); };
+    return h + (manual
+      ? '<p class="hint">星をドラッグして動かせます。<b>星をクリックして、もう1つの星をクリックすると、2つの星の場所を入れ替えられます</b>(別の星の上にドラッグして落としても入れ替わります)。点線の円の外には出せません。作品名は上のほうに出るので、「作品名」の印を避けると見やすくなります。' + (w.style === 'dust' ? '' : ' 線は近い星どうしが自動でつながります。') + '</p>'
+      : '<p class="hint">いまの並び(自動)です。好きな場所に動かしたり、キャラどうしの場所を入れ替えたいときは「手動で並べる」を押してください(いまの並びがそのまま出発点になります。あとから「自動に戻す」で戻せます)。</p>') +
+      '<div class="starboard' + (manual ? '' : ' ro') + '" id="starboard" data-w="' + esc(w.id) + '"><span class="sblab" style="top:' + lab * 100 + '%">作品名</span>' +
+      cs.map(function (c, i) {
+        var p = pos(c, i);
+        return '<span class="sdot' + (selDot === c.id ? ' pickd' : '') + '" data-id="' + esc(c.id) + '"' + (manual ? ' tabindex="0" role="slider"' : '') + ' aria-label="' + esc(c.name || '名前なし') + 'の星" style="left:' + p[0] * 100 + '%;top:' + p[1] * 100 + '%"><i></i><b>' + esc(c.name || '(名前なし)') + '</b></span>';
+      }).join('') + '</div>' +
+      (manual ? '<div class="addrow"><button type="button" class="small" data-act="stars-reset">自動の並びに戻して出発点にする</button><button type="button" class="small" data-act="stars-circle">円形に並べなおす</button><button type="button" class="small danger" data-act="stars-auto">自動に戻す</button></div>'
+        : '<div class="addrow"><button type="button" data-act="stars-manual">手動で並べる</button></div>') +
+      (workChars(w).length > cs.length ? '<p class="hint">下書きのキャラ ' + (workChars(w).length - cs.length) + ' 人は、公開するまで星図に出ないので、ここにも出ません。</p>' : '');
+  }
+  var sdrag = null;
+  document.addEventListener('pointerdown', function (e) {
+    var d = e.target.closest && e.target.closest('.sdot'); if (!d || d.parentNode.classList.contains('ro')) return;
+    var w = curWork(); if (!w || !w.layout) return;
+    sdrag = { el: d, bd: d.parentNode, sx: e.clientX, sy: e.clientY, moved: false, start: w.layout[d.dataset.id].slice() }; try { d.setPointerCapture(e.pointerId); } catch (x) { /* 無視 */ }
+    e.preventDefault();
+  });
+  function stonePoint(e) {
+    if (!sdrag) return;
+    if (!sdrag.moved && Math.hypot(e.clientX - sdrag.sx, e.clientY - sdrag.sy) < 5) return;
+    sdrag.moved = true;
+    var w = curWork(); if (!w || !w.layout) return;
+    var r = sdrag.bd.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    var dx = x - 0.5, dy = y - 0.5, dd = Math.hypot(dx, dy); if (dd > SB_R) { dx *= SB_R / dd; dy *= SB_R / dd; }
+    x = r3(0.5 + dx); y = r3(0.5 + dy);
+    w.layout[sdrag.el.dataset.id] = [x, y]; sdrag.el.style.left = x * 100 + '%'; sdrag.el.style.top = y * 100 + '%'; markDirty();
+  }
+  function swapStars(w, a, b, aPos, bPos) { w.layout[a] = bPos.slice(); w.layout[b] = aPos.slice(); selDot = ''; markDirty(); render(); }
+  function stonesEnd() {
+    if (!sdrag) return;
+    var d = sdrag; sdrag = null; var w = curWork(); if (!w || !w.layout) return; var id = d.el.dataset.id;
+    if (!d.moved) {
+      if (selDot && selDot !== id && w.layout[selDot]) swapStars(w, selDot, id, w.layout[selDot], w.layout[id]);
+      else { selDot = selDot === id ? '' : id; render(); }
+      return;
+    }
+    var me = w.layout[id], best = null;
+    Object.keys(w.layout).forEach(function (k) { if (k === id) return; var dd = Math.hypot(w.layout[k][0] - me[0], w.layout[k][1] - me[1]); if (dd < 0.06 && (!best || dd < best[0])) best = [dd, k]; });
+    if (best) swapStars(w, id, best[1], d.start, w.layout[best[1]]); else { selDot = ''; render(); }
+  }
+  document.addEventListener('pointermove', function (e) { if (sdrag) stonePoint(e); });
+  document.addEventListener('pointerup', stonesEnd); document.addEventListener('pointercancel', function () { sdrag = null; });
+  document.addEventListener('keydown', function (e) {
+    var d = e.target.closest && e.target.closest('.sdot'); if (!d || e.key.indexOf('Arrow') !== 0 || d.parentNode.classList.contains('ro')) return;
+    var w = curWork(); if (!w || !w.layout) return; e.preventDefault();
+    var p = w.layout[d.dataset.id], st = 0.02, nx = p[0] + (e.key === 'ArrowRight' ? st : e.key === 'ArrowLeft' ? -st : 0), ny = p[1] + (e.key === 'ArrowDown' ? st : e.key === 'ArrowUp' ? -st : 0);
+    var dx = nx - 0.5, dy = ny - 0.5, dd = Math.hypot(dx, dy); if (dd > SB_R) { dx *= SB_R / dd; dy *= SB_R / dd; }
+    w.layout[d.dataset.id] = [r3(0.5 + dx), r3(0.5 + dy)];
+    d.style.left = w.layout[d.dataset.id][0] * 100 + '%'; d.style.top = w.layout[d.dataset.id][1] * 100 + '%'; markDirty();
+  });
+
+  // ---------- プロンプトの一括公開/非公開 ----------
+  function promptCount(cs) {
+    var n = 0, chars = 0, pub = 0, draftChars = 0;
+    cs.forEach(function (c) { var k = c.prompts.filter(function (q) { return String(q.body || '').trim(); }); if (k.length) { chars++; n += k.length; pub += k.filter(function (q) { return q.pub; }).length; if (c.status !== 'published') draftChars++; } });
+    return { n: n, chars: chars, pub: pub, draftChars: draftChars };
+  }
+  function bulkHTML(cs, label) {
+    var k = promptCount(cs);
+    return '<div class="bulk"><p class="hint" style="margin:0 0 6px">' + label + ': 本文のある枠 ' + k.n + ' 個(いま公開 ' + k.pub + ' 個 / 非公開 ' + (k.n - k.pub) + ' 個)</p>' +
+      '<button type="button" class="small" data-act="bulk" data-v="1"' + (k.n ? '' : ' disabled') + '>すべて公開にする</button> <button type="button" class="small" data-act="bulk" data-v="0"' + (k.n ? '' : ' disabled') + '>すべて非公開にする</button></div>';
+  }
+  function doBulk(cs, v, label) {
+    var k = promptCount(cs);
+    var apply = function () { cs.forEach(function (c) { c.prompts.forEach(function (q) { if (String(q.body || '').trim()) q.pub = v; }); }); markDirty(); render(); banner(label + 'のプロンプト ' + k.n + ' 個を' + (v ? '公開' : '非公開') + 'にしました。「保存する」を押してください。' + (v ? '(下書きのキャラのプロンプトは、キャラを公開するまで書き出されません)' : ''), 'ok'); };
+    if (!v) { apply(); return; }
+    ask(label + 'のプロンプト ' + k.n + ' 個(' + k.chars + ' 人分)を「公開する」にします。公開すると、誰でも読めてコピーできます。' + (k.draftChars ? '(うち ' + k.draftChars + ' 人は下書きなので、キャラを公開するまで書き出されません)' : ''), '公開にする').then(function (y) { if (y) apply(); });
+  }
+  var folded = {};
+  function charGroups() {
+    var gs = D.works.map(function (w) { return { key: w.id, name: w.name || '(名前未入力)', draft: w.status !== 'published', idx: [] }; });
+    var none = { key: '', name: '作品なし', draft: false, idx: [] };
+    D.characters.forEach(function (c, i) { var g = gs.filter(function (x) { return x.key === c.workId; })[0] || none; g.idx.push(i); });
+    if (none.idx.length) gs.push(none);
+    return gs.filter(function (g) { return g.idx.length; });
+  }
   function charsHTML() {
-    var c = curChar();
-    var list = D.characters.map(function (x, i) {
-      var im = x.images.filter(function (m) { return m.id === x.cover; })[0] || x.images[0];
-      var th = im ? '<img src="/img/' + im.id + '-thumb.webp" alt="">' : '<span class="ph0"></span>';
-      return listItem('chars', i, D.characters, x.id === selChar, th + '<span style="min-width:0"><span class="nm">' + esc(x.name || '(名前未入力)') + pill(x.status) + '</span><span class="sub">' + esc(workName(x.workId) || '作品なし') + '</span></span>');
+    var c = curChar(), gs = charGroups();
+    var list = gs.map(function (g) {
+      var closed = !!folded[g.key];
+      var items = closed ? '' : g.idx.map(function (i, k) {
+        var x = D.characters[i];
+        var im = x.images.filter(function (m) { return m.id === x.cover; })[0] || x.images[0];
+        var th = im ? '<img src="/img/' + im.id + '-thumb.webp" alt="">' : '<span class="ph0"></span>';
+        return listItem('chars', i, D.characters, x.id === selChar, th + '<span style="min-width:0"><span class="nm">' + esc(x.name || '(名前未入力)') + pill(x.status) + '</span></span>', { p: k > 0 ? g.idx[k - 1] : -1, n: k < g.idx.length - 1 ? g.idx[k + 1] : -1, no: k + 1 });
+      }).join('');
+      return '<div class="lgroup' + (closed ? ' closed' : '') + '" data-g="' + esc(g.key) + '"><button type="button" class="lgh" data-act="fold" data-g="' + esc(g.key) + '" aria-expanded="' + (closed ? 'false' : 'true') + '"><span class="car">' + (closed ? '▶' : '▼') + '</span><span class="gn">' + esc(g.name) + (g.draft && g.key ? '(下書き)' : '') + '</span><span class="gc">' + g.idx.length + '</span></button>' + items + '</div>';
     }).join('');
-    return '<div class="cols"><div class="listpane"><div class="head"><b>キャラクター</b><button type="button" class="primary small" data-act="add" data-list="chars">キャラを追加</button></div>' + list + '</div>' + (c ? charEdit(c) : '<div class="editpane"><p class="hint">左の「キャラを追加」から始めます。</p></div>') + '</div>';
+    var allClosed = gs.length && gs.every(function (g) { return folded[g.key]; });
+    return '<div class="cols"><div class="listpane"><div class="head"><b>キャラクター</b><button type="button" class="primary small" data-act="add" data-list="chars">キャラを追加</button></div>' +
+      (gs.length > 1 ? '<div class="foldall"><button type="button" class="small" data-act="foldall" data-v="' + (allClosed ? '0' : '1') + '">' + (allClosed ? 'すべて開く' : 'すべて折りたたむ') + '</button></div>' : '') + list + '</div>' + (c ? charEdit(c) : '<div class="editpane"><p class="hint">左の「キャラを追加」から始めます。</p></div>') + '</div>';
   }
   function iconHTML(c) {
     var has = !!c.icon, cov = c.images.filter(function (m) { return m.id === c.cover; })[0] || c.images[0];
@@ -496,7 +655,7 @@
         return '<div class="prow"><input type="text" data-pr="' + i + ':k" value="' + esc(p.k) + '" placeholder="項目名(例: 種族)" aria-label="項目名">' + ta('data-pr="' + i + ':v" aria-label="本文"', p.v, 2) +
           '<div class="btns"><button type="button" class="small" data-act="mv" data-list="prof" data-i="' + i + '" data-d="-1">↑</button><button type="button" class="small" data-act="mv" data-list="prof" data-i="' + i + '" data-d="1">↓</button><button type="button" class="small danger" data-act="rm" data-list="prof" data-i="' + i + '">削除</button></div></div>';
       }).join('') + '<button type="button" data-act="add" data-list="prof">項目を追加</button> <button type="button" data-act="tpl">標準の項目を足す</button>' +
-      '<h2>プロンプト(枠を自由に増やせます)</h2><div class="warnbox">「公開する」にした枠だけが公開されます(誰でも読めてコピーできます)。「公開しない」の枠は、このPCの中だけに残り、書き出しには含まれません。絵柄のベースやUCは入れなくて大丈夫です。</div>' +
+      '<h2>プロンプト(枠を自由に増やせます)</h2>' + bulkHTML([c], 'このキャラ') + '<div class="warnbox">「公開する」にした枠だけが公開されます(誰でも読めてコピーできます)。「公開しない」の枠は、このPCの中だけに残り、書き出しには含まれません。絵柄のベースやUCは入れなくて大丈夫です。</div>' +
       c.prompts.map(function (q, i) {
         return '<div class="prow pm' + (q.pub ? ' pubon' : '') + '"><div><input type="text" data-pm="' + i + ':label" value="' + esc(q.label) + '" placeholder="見出し(例: 全文 / 容姿のみ / 服装のみ)" aria-label="見出し">' +
           '<select data-pm="' + i + ':pub" data-rerender="1" aria-label="公開の設定" style="margin-top:6px"><option value="0"' + (q.pub ? '' : ' selected') + '>公開しない(このPCだけ)</option><option value="1"' + (q.pub ? ' selected' : '') + '>公開する</option></select></div>' +
@@ -627,11 +786,11 @@
     else if (act === 'lsDrop') { try { localStorage.removeItem(LS); } catch (x) { /* 無視 */ } banner(''); }
     else if (act === 'pick') { if (kind === 'works') selWork = D.works[i].id; else selChar = D.characters[i].id; render(); }
     else if (act === 'mv') {
-      var j = i + Number(b.dataset.d); if (!arr || j < 0 || j >= arr.length) return;
+      var j = b.dataset.j !== undefined ? Number(b.dataset.j) : i + Number(b.dataset.d); if (!arr || j < 0 || j >= arr.length) return;
       var x = arr[i]; arr[i] = arr[j]; arr[j] = x; markDirty(); render();
     } else if (act === 'add') {
       if (kind === 'works') { var nw = { id: 'w-' + rid(8), name: '', en: '', blurb: '', style: 'constellation', status: 'draft', sections: [{ h: '世界観', b: '' }] }; D.works.push(nw); selWork = nw.id; }
-      else if (kind === 'chars') { var nc = { id: 'c-' + rid(8), name: '', en: '', workId: selWork || '', title: '', status: 'draft', profile: TEMPLATE.map(function (k) { return { k: k, v: '' }; }), prompts: [], observed: '', icon: '', links: [], images: [], cover: '', focus: { x: 0.5, y: 0.25 } }; D.characters.push(nc); selChar = nc.id; }
+      else if (kind === 'chars') { var nc = { id: 'c-' + rid(8), name: '', en: '', workId: selWork || '', title: '', status: 'draft', profile: TEMPLATE.map(function (k) { return { k: k, v: '' }; }), prompts: [], observed: '', icon: '', links: [], images: [], cover: '', focus: { x: 0.5, y: 0.25 } }; D.characters.push(nc); selChar = nc.id; folded[nc.workId || ''] = false; }
       else if (kind === 'prof') arr.push({ k: '', v: '' });
       else if (kind === 'secs') arr.push({ h: '', b: '' });
       else if (kind === 'links') arr.push({ label: arr.length ? '' : 'ZETA', url: '' });
@@ -663,6 +822,19 @@
       D.site.cover.image = ''; D.site.cover.hot = null; D.site.cover.hotSp = null; D.site.cover.focusSp = null; markDirty(); render();
     } else if (act === 'rmicon') {
       c.icon = ''; markDirty(); render();
+    } else if (act === 'fold') {
+      var fk = b.dataset.g; folded[fk] = !folded[fk]; render();
+    } else if (act === 'foldall') {
+      var fv = b.dataset.v === '1'; charGroups().forEach(function (g) { folded[g.key] = fv; }); render();
+    } else if (act === 'bulk') {
+      var bw = tab === 'works' ? curWork() : null;
+      if (bw) doBulk(workChars(bw), b.dataset.v === '1', 'この作品のキャラ全員'); else if (c) doBulk([c], b.dataset.v === '1', 'このキャラ');
+    } else if (act === 'stars-manual' || act === 'stars-reset') {
+      var sw = curWork(); if (sw) { delete sw.layout; var sap = autoPos(sw), scs = starChars(sw); sw.layout = {}; scs.forEach(function (q, k) { sw.layout[q.id] = (sap && sap.pts[k]) || slotPos(k, scs.length); }); selDot = ''; markDirty(); render(); }
+    } else if (act === 'stars-circle') {
+      var cw = curWork(); if (cw) { var ccs = starChars(cw); cw.layout = {}; ccs.forEach(function (q, k) { cw.layout[q.id] = slotPos(k, ccs.length); }); selDot = ''; markDirty(); render(); }
+    } else if (act === 'stars-auto') {
+      var aw = curWork(); if (aw) { delete aw.layout; markDirty(); render(); }
     } else if (act === 'tpl') {
       TEMPLATE.forEach(function (k) { if (!c.profile.some(function (p) { return p.k === k; })) c.profile.push({ k: k, v: '' }); });
       markDirty(); render();

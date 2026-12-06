@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { checkWebp } = require('./webp-check.js');
 
-const GENERATED = ['index.html', 'style.css', 'app.js', 'data', 'images', 'c', 'og.webp', '.nojekyll'];
+const GENERATED = ['index.html', 'style.css', 'app.js', 'stars.js', 'data', 'images', 'c', 'og.webp', '.nojekyll'];
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -163,6 +163,17 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
   }
 
   if (hiddenPrompts) warnings.push('非公開のプロンプト ' + hiddenPrompts + ' 枠(' + hiddenChars + ' 人分)は書き出していません(意図どおりです)。');
+  // 星の手動配置。書き出すキャラの分だけを、0〜1の数値だけで出す
+  const cleanLayout = (w) => {
+    if (!w.layout || typeof w.layout !== 'object' || Array.isArray(w.layout)) return undefined;
+    const o = {};
+    for (const c of outChars) {
+      if (c.work !== w.id) continue;
+      const p = w.layout[c.id];
+      if (Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1]))) o[c.id] = [clamp01(p[0], 0.5), clamp01(p[1], 0.5)];
+    }
+    return Object.keys(o).length ? o : undefined;
+  };
   const outWorks = works.map((w) => ({
     id: w.id,
     name: w.name || '',
@@ -170,6 +181,7 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
     blurb: w.blurb || '',
     style: w.style === 'dust' ? 'dust' : 'constellation',
     sections: (w.sections || []).filter((s) => String(s.h || '').trim() || String(s.b || '').trim()),
+    layout: cleanLayout(w),
     draft: includeDrafts && w.status !== 'published' ? true : undefined,
   }));
 
@@ -250,6 +262,7 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
   fs.writeFileSync(path.join(outDir, 'index.html'), tpl.replace('<!--META-->', indexMeta));
   fs.copyFileSync(path.join(templateDir, 'style.css'), path.join(outDir, 'style.css'));
   fs.copyFileSync(path.join(templateDir, 'app.js'), path.join(outDir, 'app.js'));
+  fs.copyFileSync(path.join(templateDir, 'stars.js'), path.join(outDir, 'stars.js'));
   fs.writeFileSync(path.join(outDir, '.nojekyll'), '');
 
   // キャラ別ページ(Xのプレビュー用)。開くとすぐ本体のキャラ詳細へ移動する。

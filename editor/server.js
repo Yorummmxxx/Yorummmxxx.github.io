@@ -208,6 +208,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/' || p === '/index.html') {
       return send(res, 200, fs.readFileSync(path.join(UI, 'index.html'), 'utf8').replace('__TOKEN__', TOKEN), MIME['.html']);
     }
+    if (p === '/stars.js') return serveFile(res, path.join(TEMPLATE, 'stars.js'));
     if (p.startsWith('/ui/')) {
       const f = within(UI, p.slice(4));
       return f ? serveFile(res, f) : send(res, 404, 'Not found');

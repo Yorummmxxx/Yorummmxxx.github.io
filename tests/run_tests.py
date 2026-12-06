@@ -613,6 +613,146 @@ try:
 finally:
     srvC.terminate()
 
+# ===== 細かい修正: スクロール維持・切り抜きのずれ・プロンプト一括・星の手動配置 =====
+projD = os.path.join(W, 'projD'); copy_proj(projD)
+os.makedirs(os.path.join(projD, 'private'), exist_ok=True)
+def mkc(i, work, st='published'):
+    return {'id': f'c-a{i}', 'name': f'星{i}', 'workId': work, 'status': st, 'profile': [], 'links': [], 'images': [], 'cover': '',
+            'prompts': [{'label': '全文', 'body': f'P{i}-1', 'pub': True}, {'label': '容姿', 'body': f'P{i}-2', 'pub': False}, {'label': '空', 'body': '', 'pub': False}]}
+dD = {'version': 1, 'site': {'title': 'T', 'cover': {'use': False}},
+      'works': [{'id': 'w-a', 'name': '作品A', 'status': 'published', 'style': 'constellation', 'sections': []}, {'id': 'w-b', 'name': '作品B', 'status': 'published', 'style': 'constellation', 'sections': []}],
+      'characters': [mkc(i, 'w-a') for i in range(1, 9)] + [mkc(9, 'w-a', 'draft'), mkc(10, 'w-b')]}
+json.dump(dD, open(os.path.join(projD, 'private', 'data.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+srvD = start(projD, 4316)
+webD = None
+try:
+    with sync_playwright() as p:
+        br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        pg = br.new_context(viewport={'width': 1280, 'height': 600}).new_page()
+        pg.goto('http://127.0.0.1:4316/'); pg.wait_for_function("document.querySelector('#state').textContent.includes('保存済み')"); pg.wait_for_selector('.listpane .pick')
+        # ① スクロール維持
+        pg.evaluate("window.scrollTo(0, 400)"); pg.evaluate("document.querySelector('.listpane').scrollTop = 120"); pg.wait_for_timeout(100)
+        y0 = pg.evaluate('window.scrollY'); l0 = pg.evaluate("document.querySelector('.listpane').scrollTop")
+        pg.evaluate("document.querySelectorAll('.listpane .pick')[5].click()"); pg.wait_for_timeout(200)
+        check('キャラを選んでも、画面のスクロール位置が一番上に戻らない', y0 > 200 and abs(pg.evaluate('window.scrollY') - y0) < 5, (y0, pg.evaluate('window.scrollY')))
+        check('キャラを選んでも、左の一覧のスクロール位置が戻らない', l0 > 50 and abs(pg.evaluate("document.querySelector('.listpane').scrollTop") - l0) < 5, (l0,))
+        check('選んだキャラが切り替わっている', pg.input_value('#c-name') == '星6')
+        pg.evaluate('window.scrollTo(0,0)')
+        # ③ キャラごとの一括
+        pubs = lambda: pg.evaluate("[...document.querySelectorAll('select[data-pm$=\":pub\"]')].map(e=>e.value)")
+        check('一括: いまの状態(公開1・非公開1)が表示される', '公開 1 個' in pg.inner_text('.bulk') and pubs() == ['1', '0', '0'], pg.inner_text('.bulk'))
+        pg.click('.bulk [data-act=bulk][data-v="1"]'); pg.wait_for_selector('dialog[open]')
+        check('一括で公開にする前に、確認が出る', '公開すると、誰でも読めて' in pg.inner_text('dialog'))
+        pg.click('dialog button[value=yes]'); pg.wait_for_timeout(200)
+        check('キャラごとに一括で公開にできる(本文が空の枠は変わらない)', pubs() == ['1', '1', '0'], pubs())
+        pg.click('.bulk [data-act=bulk][data-v="0"]'); pg.wait_for_timeout(200)
+        check('キャラごとに一括で非公開にできる(確認なし)', pubs() == ['0', '0', '0'] and not pg.locator('dialog[open]').count(), pubs())
+        # ③ 作品(グループ)ごとの一括
+        pg.click('[data-tab=works]'); pg.wait_for_selector('.bulk')
+        check('作品の画面に、キャラ全員の一括切り替えが出る(8人+下書き1人=16個がいま公開)', '本文のある枠 18 個' in pg.inner_text('.bulk') or '本文のある枠 18' in pg.inner_text('.bulk'), pg.inner_text('.bulk'))
+        pg.click('.bulk [data-act=bulk][data-v="1"]'); pg.wait_for_selector('dialog[open]')
+        check('作品ごとの公開の確認に、下書きキャラは書き出されない旨が出る', '下書き' in pg.inner_text('dialog') and '9 人分' in pg.inner_text('dialog'), pg.inner_text('dialog'))
+        pg.click('dialog button[value=yes]'); pg.wait_for_timeout(200)
+        pg.click('[data-tab=chars]'); pg.wait_for_selector('.listpane .pick')
+        pg.evaluate("document.querySelectorAll('.listpane .pick')[2].click()"); pg.wait_for_timeout(100)
+        a3 = pubs(); pg.evaluate("document.querySelectorAll('.listpane .pick')[9].click()"); pg.wait_for_timeout(100); b1 = pubs()
+        check('作品ごとの一括で、その作品のキャラ全員が公開になり、別の作品のキャラは変わらない', a3 == ['1', '1', '0'] and b1 == ['1', '0', '0'], (a3, b1))
+        pg.click('[data-tab=works]'); pg.click('.bulk [data-act=bulk][data-v="0"]'); pg.wait_for_timeout(200)
+        pg.click('[data-tab=chars]'); pg.evaluate("document.querySelectorAll('.listpane .pick')[2].click()"); pg.wait_for_timeout(100)
+        check('作品ごとの一括で非公開に戻せる', pubs() == ['0', '0', '0'], pubs())
+        # 一覧のドラッグ&ドロップ並べ替え
+        pg.click('[data-tab=chars]'); pg.wait_for_selector('.listpane .grip'); pg.evaluate("document.querySelector('.listpane').scrollTop = 0; window.scrollTo(0,0)"); pg.wait_for_timeout(100)
+        g0 = pg.locator('.listpane .grip').nth(0).bounding_box(); it2 = pg.locator('.listpane .item').nth(2).bounding_box()
+        pg.mouse.move(g0['x'] + 10, g0['y'] + 10); pg.mouse.down(); pg.mouse.move(g0['x'] + 10, it2['y'] + it2['height'] * 0.6, steps=6); pg.mouse.up(); pg.wait_for_timeout(200)
+        nm = pg.evaluate("[...document.querySelectorAll('.listpane .item .nm')].slice(0,4).map(e=>e.textContent.replace(/公開|下書き/,''))")
+        check('一覧の左のつまみをドラッグして、キャラの順番を入れ替えられる(1番目を3番目へ)', nm[:3] == ['星2', '星3', '星1'], nm)
+        check('一覧に順番の番号が出る', pg.locator('.listpane .grip small').nth(2).inner_text() == '3')
+        check('キャラの一覧が作品ごとにまとまり、見出しに人数が出る', pg.locator('.lgh').count() == 2 and pg.locator('.lgh .gc').nth(0).inner_text() == '9' and pg.locator('.lgh .gn').nth(0).inner_text() == '作品A')
+        pg.locator('.lgh').nth(0).click(); pg.wait_for_timeout(150)
+        check('作品の見出しを押すと、その作品のキャラが折りたたまれる(他の作品はそのまま)', pg.locator('.listpane .item').count() == 1 and pg.locator('.lgh').nth(0).get_attribute('aria-expanded') == 'false')
+        pg.click('[data-act=foldall]'); pg.wait_for_timeout(150)
+        check('「すべて折りたたむ」で全部が閉じる', pg.locator('.listpane .item').count() == 0)
+        pg.click('[data-act=foldall]'); pg.wait_for_timeout(150)
+        check('「すべて開く」で全部が開く', pg.locator('.listpane .item').count() == 10)
+        pg.click('[data-tab=works]'); pg.wait_for_selector('.listpane .grip')
+        # ④ 星の手動配置
+        pg.click('[data-tab=works]'); pg.wait_for_selector('[data-act=stars-manual]')
+        check('星の並び: 最初は自動の並びが(動かせない形で)表示され、公開中のキャラ8人が出る', pg.locator('#starboard.ro .sdot').count() == 8)
+        pc = lambda i: (lambda r: (float(r.group(1)), float(r.group(2))))(re.search(r'left:\s*([\d.]+)%;\s*top:\s*([\d.]+)%', pg.locator(f'#starboard .sdot[data-id="c-a{i}"]').get_attribute('style')))
+        auto_ed = {i: pc(i) for i in range(1, 9)}
+        pg.click('#b-save'); pg.wait_for_function("document.querySelector('#state').textContent.includes('保存しました')")
+        pg.click('#b-pub'); pg.wait_for_selector('dialog[open]'); pg.click('dialog button')
+        webD = subprocess.Popen([sys.executable, '-m', 'http.server', '4317', '--bind', '127.0.0.1'], cwd=os.path.join(projD, 'docs'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
+        q0 = br.new_context(viewport={'width': 900, 'height': 900}).new_page(); q0.goto('http://127.0.0.1:4317/'); q0.wait_for_selector('#chart .cs')
+        diffs = []
+        for i in range(1, 9):
+            mm0 = re.search(r'translate\(([\d.]+) ([\d.]+)\)', q0.get_attribute(f'#chart .cs[data-id="c-a{i}"]', 'transform'))
+            diffs.append(max(abs(float(mm0.group(1)) / 8 - auto_ed[i][0]), abs(float(mm0.group(2)) / 8 - auto_ed[i][1])))
+        check('星の並び: 編集画面に出る自動の並びが、公開サイトの星の位置と同じ', max(diffs) < 0.3, diffs)
+        q0.close()
+        pg.click('[data-act=stars-manual]'); pg.wait_for_selector('#starboard:not(.ro) .sdot')
+        check('星の並び: 手動にすると、公開中のキャラ8人の星が出る(下書きは出ない)', pg.locator('#starboard .sdot').count() == 8)
+        same = all(abs(pc(i)[0] - auto_ed[i][0]) < 0.2 and abs(pc(i)[1] - auto_ed[i][1]) < 0.2 for i in range(1, 9))
+        check('星の並び: 手動にしても、最初の位置は自動の並びのまま', same)
+        # 入れ替え(クリック→クリック)
+        p3, p4 = pc(3), pc(4)
+        pg.locator('#starboard').scroll_into_view_if_needed()
+        pg.locator('#starboard .sdot[data-id="c-a3"]').click(); pg.wait_for_selector('#starboard .sdot.pickd')
+        pg.locator('#starboard .sdot[data-id="c-a4"]').click(); pg.wait_for_timeout(200)
+        n3, n4 = pc(3), pc(4)
+        check('星の並び: 星を2つ続けてクリックすると、2つのキャラの場所が入れ替わる', abs(n3[0] - p4[0]) < 0.2 and abs(n3[1] - p4[1]) < 0.2 and abs(n4[0] - p3[0]) < 0.2 and abs(n4[1] - p3[1]) < 0.2, (p3, p4, n3, n4))
+        # 別の星の上に落として入れ替え
+        p5, p6 = pc(5), pc(6); bb0 = pg.locator('#starboard').bounding_box(); d5 = pg.locator('#starboard .sdot[data-id="c-a5"]').bounding_box(); d6 = pg.locator('#starboard .sdot[data-id="c-a6"]').bounding_box()
+        pg.mouse.move(d5['x'] + d5['width'] / 2, d5['y'] + d5['height'] / 2); pg.mouse.down(); pg.mouse.move(d6['x'] + d6['width'] / 2, d6['y'] + d6['height'] / 2, steps=6); pg.mouse.up(); pg.wait_for_timeout(200)
+        n5, n6 = pc(5), pc(6)
+        check('星の並び: 星を別の星の上にドラッグして落とすと入れ替わる', abs(n5[0] - p6[0]) < 0.2 and abs(n6[0] - p5[0]) < 0.2 and abs(n5[1] - p6[1]) < 0.2, (p5, p6, n5, n6))
+        pg.locator('#starboard').scroll_into_view_if_needed(); bb = pg.locator('#starboard').bounding_box()
+        d1 = pg.locator('#starboard .sdot[data-id="c-a1"]'); d1b = d1.bounding_box()
+        pg.mouse.move(d1b['x'] + d1b['width'] / 2, d1b['y'] + d1b['height'] / 2); pg.mouse.down(); pg.mouse.move(bb['x'] + bb['width'] * 0.25, bb['y'] + bb['height'] * 0.6, steps=5); pg.mouse.up()
+        pg.wait_for_timeout(100)
+        d2 = pg.locator('#starboard .sdot[data-id="c-a2"]'); d2b = d2.bounding_box()
+        pg.mouse.move(d2b['x'] + d2b['width'] / 2, d2b['y'] + d2b['height'] / 2); pg.mouse.down(); pg.mouse.move(bb['x'] + 2, bb['y'] + 2, steps=5); pg.mouse.up(); pg.wait_for_timeout(100)
+        st = lambda i: (lambda r: (float(r.group(1)), float(r.group(2))))(_re.search(r'left:\s*([\d.]+)%;\s*top:\s*([\d.]+)%', pg.locator(f'#starboard .sdot[data-id="c-a{i}"]').get_attribute('style')))
+        _re = re
+        s1, s2 = st(1), st(2)
+        check('星の並び: 星をドラッグして動かせる(左25%・上60%)', abs(s1[0] - 25) < 3 and abs(s1[1] - 60) < 3, s1)
+        check('星の並び: 円の外にドラッグしても円の中に収まる', ((s2[0] - 50) ** 2 + (s2[1] - 50) ** 2) ** 0.5 <= 42.5, s2)
+        pg.click('#b-save'); pg.wait_for_function("document.querySelector('#state').textContent.includes('保存しました')")
+        saved = json.load(open(os.path.join(projD, 'private', 'data.json'), encoding='utf-8'))
+        lay = saved['works'][0].get('layout') or {}
+        check('星の並び: 位置が保存される(8人分・作品Bは自動のまま)', len(lay) == 8 and abs(lay['c-a1'][0] - 0.25) < 0.03 and 'layout' not in saved['works'][1], list(lay)[:3])
+        pg.click('#b-pub'); pg.wait_for_selector('dialog[open]'); pg.click('dialog button')
+        sjD = json.load(open(os.path.join(projD, 'docs', 'data', 'site.json'), encoding='utf-8'))
+        layo = sjD['works'][0].get('layout') or {}
+        check('公開データ: 星の位置は書き出すキャラ(8人)の分だけ。下書きキャラのIDは入らない', len(layo) == 8 and 'c-a9' not in layo and 'layout' not in sjD['works'][1], list(layo))
+        q = br.new_context(viewport={'width': 900, 'height': 900}).new_page(); q.goto('http://127.0.0.1:4317/'); q.wait_for_selector('#chart .cs')
+        tr = q.get_attribute('#chart .cs[data-id="c-a1"]', 'transform'); m1 = re.search(r'translate\(([\d.]+) ([\d.]+)\)', tr)
+        check('公開サイト: 手動で決めた位置(左25%・上60%)に星が出る', abs(float(m1.group(1)) - 200) < 25 and abs(float(m1.group(2)) - 480) < 25, tr)
+        m2 = re.search(r'translate\(([\d.]+) ([\d.]+)\)', q.get_attribute('#chart .cs[data-id="c-a2"]', 'transform'))
+        check('公開サイト: 円の外に出した星も、星図の円の中に収まる', ((float(m2.group(1)) - 400) ** 2 + (float(m2.group(2)) - 400) ** 2) ** 0.5 <= 340 + 1)
+        check('公開サイト: 手動配置でも、星が8個すべて出て、線でつながる(線7本)', q.locator('#chart .cs').count() == 8 and q.locator('#chart line[stroke="rgba(201,185,138,.42)"]').count() == 7, q.locator('#chart .cs').count())
+        # 自動に戻す
+        pg.click('[data-act=stars-auto]'); pg.wait_for_timeout(100); pg.click('#b-save'); pg.wait_for_function("document.querySelector('#state').textContent.includes('保存しました')")
+        saved2 = json.load(open(os.path.join(projD, 'private', 'data.json'), encoding='utf-8'))
+        check('星の並び: 「自動に戻す」で手動の位置が消える', 'layout' not in saved2['works'][0])
+        # ② 切り抜き枠と一覧の見え方が一致(横長の画像)
+        wide = os.path.join(W, 'wide_t.png'); Image.new('RGB', (1280, 720), (40, 40, 80)).save(wide)
+        pg.click('[data-tab=chars]'); pg.wait_for_selector('.listpane .pick'); pg.evaluate("document.querySelectorAll('.listpane .pick')[9].click()")
+        pg.set_input_files('#fileIn', wide); pg.wait_for_function("document.querySelector('#cropim') && document.querySelector('#cropim').complete && document.querySelector('#cardim').complete")
+        pg.evaluate("document.querySelector('#cropim').scrollIntoView({block:'center'})"); pg.wait_for_timeout(100)
+        ir = pg.evaluate("(()=>{const r=document.querySelector('#cropim').getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()")
+        pg.mouse.move(ir[0] + ir[2] * 0.99, ir[1] + ir[3] * 0.5); pg.mouse.down(); pg.mouse.up(); pg.wait_for_timeout(100)
+        mm = pg.evaluate("""()=>{const im=document.querySelector('#cropim'),box=document.querySelector('#cropbox'),ci=document.querySelector('#cardim'),ph=ci.parentNode;
+          const ir=im.getBoundingClientRect(),br=box.getBoundingClientRect(),pr=ph.getBoundingClientRect();
+          const nw=ci.naturalWidth,nh=ci.naturalHeight,s=Math.max(pr.width/nw,pr.height/nh),op=getComputedStyle(ci).objectPosition.split(' ').map(v=>parseFloat(v)/100);
+          const dw=nw*s,dh=nh*s,ox=(pr.width-dw)*op[0];
+          return [(br.left-ir.left)/ir.width,br.width/ir.width,-ox/dw,pr.width/dw]}""")
+        check('切り抜き枠(金の枠)の位置・大きさが、一覧での見え方と一致する(横長の画像)', abs(mm[0] - mm[2]) < 0.01 and abs(mm[1] - mm[3]) < 0.01, mm)
+        br.close()
+finally:
+    srvD.terminate()
+    if webD: webD.terminate()
+
 bad = [r for r in RESULTS if not r[1]]
 print(f'\n合計 {len(RESULTS)} 項目 / 成功 {len(RESULTS) - len(bad)} / 失敗 {len(bad)}')
 for n, _, d in bad:
