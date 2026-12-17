@@ -14,7 +14,7 @@
   function safeUrl(u) { return /^https?:\/\//i.test(u || '') ? u : ''; }
   function wname(id) { for (var i = 0; i < D.works.length; i++) if (D.works[i].id === id) return D.works[i].name; return ''; }
   function setNav(k) {
-    ['all', 'works', 'about'].forEach(function (x) {
+    ['all', 'works', 'prompts', 'about'].forEach(function (x) {
       var e = document.getElementById('n-' + x);
       if (k === x) e.setAttribute('aria-current', 'page'); else e.removeAttribute('aria-current');
     });
@@ -27,6 +27,8 @@
     .catch(function () { app.innerHTML = '<p class="loading">データを読み込めませんでした。時間をおいて開き直してください。</p>'; });
 
   function init() {
+    D.scenes = Array.isArray(D.scenes) ? D.scenes : [];
+    if (D.scenes.length) document.getElementById('n-prompts').hidden = false;
     document.getElementById('logo').textContent = D.site.title;
     var cvOn = !!(D.site.cover && D.site.cover.use);
     document.getElementById('foot').innerHTML = '<span>© ' + esc(D.site.authorName || D.site.title) + '</span>' + (cvOn ? '<a href="#/" class="foot-top" id="foot-top">↑ TOP</a>' : '');
@@ -65,6 +67,36 @@
     return D.works.map(function (w) {
       return '<a class="wk" href="#/w/' + esc(w.id) + '"><b>' + esc(w.name) + (w.draft ? '<span class="badge">下書き</span>' : '') + '</b>' + (w.blurb ? '<span>' + esc(w.blurb) + '</span>' : '') + '</a>';
     }).join('');
+  }
+  /* ===== シーンプロンプト(配布ページ) ===== */
+  function scenesHTML() {
+    var intro = D.site.promptsIntro || 'シーンごとのプロンプトです。コピーして、そのまま使えます。';
+    return '<h2 class="sec-title">PROMPTS</h2><p class="pintro">' + esc(intro) + '</p>' +
+      (D.scenes.length ? '<div class="works scenes">' + D.scenes.map(function (sc) {
+        var n = sc.items.length, o = sc.items.filter(function (i) { return i.opt; }).length;
+        var im0 = sc.images && sc.images[0];
+        return '<a class="wk' + (im0 ? ' hasimg' : '') + '" href="#/p/' + esc(sc.id) + '">' + (im0 ? '<img class="sthumb" src="' + esc(im0.thumb) + '" alt="" loading="lazy">' : '') + '<b>' + esc(sc.title || '(無題)') + (sc.draft ? '<span class="badge">下書き</span>' : '') + '</b>' + (sc.summary ? '<span>' + esc(sc.summary) + '</span>' : '') + '<span class="cnt">' + n + ' 項目' + (o ? '(オプション ' + o + ')' : '') + '</span></a>';
+      }).join('') + '</div>' : '<div class="empty"><p>シーンプロンプトはまだありません。</p></div>');
+  }
+  function renderScene(id) {
+    var sc = null;
+    D.scenes.forEach(function (x) { if (x.id === id) sc = x; });
+    if (!sc) { location.replace('#/prompts'); return; }
+    setNav('prompts'); setTitle(sc.title);
+    var items = sc.items.map(function (q, i) {
+      return '<details class="prompt" open><summary>' + (q.opt ? '<span class="optb">オプション</span>' : '') + esc(q.label || '項目 ' + (i + 1)) + ' <span class="pl">/ PROMPT</span></summary><div class="body">' +
+        (q.note ? '<p class="note" style="margin:0 0 8px">' + esc(q.note) + '</p>' : '') + '<pre>' + esc(q.body) + '</pre>' +
+        '<button class="copy" type="button" data-pi="' + i + '">コピー</button><span class="status" role="status" aria-live="polite"></span></div></details>';
+    }).join('');
+    app.innerHTML = '<button class="back" id="bk" type="button">‹ シーン一覧へ</button><div class="dwork">SCENE PROMPT</div><h2 class="dname">' + esc(sc.title || '(無題)') + '</h2>' +
+      (sc.summary ? '<p class="pintro">' + esc(sc.summary) + '</p>' : '') +
+      (sc.images && sc.images.length ? '<div class="sgal">' + sc.images.map(function (m, i) { return '<button type="button" class="sg" data-i="' + i + '" aria-label="見本画像' + (i + 1) + 'を拡大"><img src="' + esc(m.thumb) + '" alt="見本画像' + (i + 1) + '"' + (m.w && m.h ? ' width="' + m.w + '" height="' + m.h + '"' : '') + ' loading="lazy"></button>'; }).join('') + '</div>' : '') + (sc.note ? '<div class="pnote">' + esc(sc.note) + '</div>' : '') + items;
+    document.getElementById('bk').onclick = function () { location.hash = '#/prompts'; };
+    Array.prototype.forEach.call(document.querySelectorAll('.sgal .sg'), function (b) { b.onclick = function () { cur = { name: sc.title || 'シーン', images: sc.images }; idx = Number(b.getAttribute('data-i')); openLb(b); }; });
+    Array.prototype.forEach.call(document.querySelectorAll('.prompt .copy'), function (b) {
+      b.onclick = function () { copyText(sc.items[Number(b.getAttribute('data-pi'))].body, b.nextElementSibling, 'コピーしました', 'コピーできません。長押しで選んでコピーしてください'); };
+    });
+    window.scrollTo(0, 0);
   }
   function aboutHTML() {
     var x = safeUrl(D.site.xUrl);
@@ -538,14 +570,18 @@
     clearSecretLayer();
     if (lb.classList.contains('on')) { lb.classList.remove('on'); document.body.style.overflow = ''; }
     var h = location.hash || '#/';
-    var m = h.match(/^#\/(c|w|s)\/([^/]+)$/);
-    var name = m ? m[1] : h === '#/works' ? 'works' : h === '#/about' ? 'about' : 'list';
+    var m = h.match(/^#\/(c|w|s|p)\/([^/]+)$/);
+    var name = m ? m[1] : h === '#/works' ? 'works' : h === '#/prompts' ? 'prompts' : h === '#/about' ? 'about' : 'list';
     cameFrom = route0;
     route0 = name;
     onList = false;
     if (m && m[1] === 'c') renderDetail(decodeURIComponent(m[2]));
     else if (m && m[1] === 's') renderSecret(decodeURIComponent(m[2]));
     else if (m && m[1] === 'w') renderWork(decodeURIComponent(m[2]));
+    else if (m && m[1] === 'p') renderScene(decodeURIComponent(m[2]));
+    else if (name === 'prompts') {
+      setNav('prompts'); setTitle('PROMPTS'); app.innerHTML = scenesHTML(); window.scrollTo(0, 0);
+    }
     else if (name === 'works') {
       setNav('works'); setTitle('WORLDS');
       app.innerHTML = '<h2 class="sec-title">WORLDS</h2>' + (D.works.length ? '<div class="works">' + worksHTML() + '</div>' : '<div class="empty"><p>作品はまだありません。</p></div>');
