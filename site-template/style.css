@@ -239,3 +239,8 @@ body.sbg-on .back{background:rgba(11,13,23,.6)}
 
 .foot-top{color:var(--gold);text-decoration:none;border:1px solid rgba(201,185,138,.5);border-radius:3px;padding:8px 14px;min-height:40px;display:inline-flex;align-items:center;letter-spacing:.2em}
 .foot-top:hover,.foot-top:focus-visible{border-color:#F2E7BC;color:#F2E7BC}
+
+.pintro{color:var(--sub);font-size:14px;line-height:1.8;margin:0 0 18px;white-space:pre-wrap;overflow-wrap:anywhere}
+.pnote{border:1px solid var(--line);border-radius:3px;padding:12px 14px;font-size:13px;line-height:1.8;color:var(--sub);white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;background:rgba(18,17,31,.45)}
+.wk .cnt{color:var(--gold);font-size:12px;letter-spacing:.08em}
+.optb{display:inline-block;margin-right:8px;padding:1px 8px;border:1px solid var(--gold);border-radius:999px;color:var(--gold);font-size:11px;letter-spacing:.08em;font-family:var(--sans,inherit)}

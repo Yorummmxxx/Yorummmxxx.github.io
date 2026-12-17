@@ -174,6 +174,21 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
     }
     return Object.keys(o).length ? o : undefined;
   };
+  // シーンプロンプト(配布ページ)。公開のものだけ。本文が空の項目は出さない
+  const str = (v, max) => String(v == null ? '' : v).slice(0, max);
+  const outScenes = (data.scenes || [])
+    .filter((sc) => sc && (includeDrafts || sc.status === 'published'))
+    .map((sc) => ({
+      id: String(sc.id),
+      title: str(sc.title, 200),
+      summary: str(sc.summary, 500),
+      note: str(sc.note, 3000),
+      items: (Array.isArray(sc.items) ? sc.items : [])
+        .filter((it) => it && String(it.body || '').trim())
+        .map((it) => ({ label: str(it.label, 200), body: str(it.body, 20000), note: str(it.note, 1000), opt: it.opt === true })),
+      draft: includeDrafts && sc.status !== 'published' ? true : undefined,
+    }))
+    .filter((sc) => sc.items.length);
   const outWorks = works.map((w) => ({
     id: w.id,
     name: w.name || '',
@@ -219,10 +234,11 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
     intro: site.intro || '',
     authorName: site.authorName || '',
     authorBio: site.authorBio || '',
+    promptsIntro: str(site.promptsIntro, 1000),
     xUrl: httpUrl(site.xUrl),
     draft: includeDrafts ? true : undefined,
   };
-  fs.writeFileSync(path.join(outDir, 'data', 'site.json'), JSON.stringify({ site: siteOut, works: outWorks, characters: outChars }));
+  fs.writeFileSync(path.join(outDir, 'data', 'site.json'), JSON.stringify({ site: siteOut, works: outWorks, characters: outChars, scenes: outScenes }));
 
   // 共有画像
   let ogFile = '';
@@ -285,6 +301,7 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
   return {
     characters: outChars.length,
     works: outWorks.length,
+    scenes: outScenes.length,
     images: imageCount,
     skippedDrafts: { characters: skippedChars, works: skippedWorks },
     warnings,

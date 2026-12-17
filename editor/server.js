@@ -71,6 +71,15 @@ function validateData(d) {
     }
   }
   for (const w of d.works) if (!w.id || !/^[a-z0-9-]+$/i.test(w.id)) throw new Error('作品のIDが正しくありません');
+  if (d.scenes !== undefined) {
+    if (!Array.isArray(d.scenes)) throw new Error('シーンプロンプトの形が正しくありません');
+    if (d.scenes.length > 300) throw new Error('シーンプロンプトが300個を超えています');
+    for (const sc of d.scenes) {
+      if (!sc || typeof sc !== 'object' || !sc.id || !/^[a-z0-9-]+$/i.test(sc.id)) throw new Error('シーンプロンプトのIDが正しくありません');
+      if (sc.items !== undefined && !Array.isArray(sc.items)) throw new Error('シーンプロンプトの項目の形が正しくありません');
+      if ((sc.items || []).length > 100) throw new Error('「' + (sc.title || '') + '」の項目が100個を超えています');
+    }
+  }
 }
 function saveData(d) {
   validateData(d);

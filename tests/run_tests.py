@@ -728,6 +728,7 @@ try:
         q = br.new_context(viewport={'width': 900, 'height': 900}).new_page(); q.goto('http://127.0.0.1:4317/'); q.wait_for_selector('#chart .cs')
         tr = q.get_attribute('#chart .cs[data-id="c-a1"]', 'transform'); m1 = re.search(r'translate\(([\d.]+) ([\d.]+)\)', tr)
         check('公開サイト: 手動で決めた位置(左25%・上60%)に星が出る', abs(float(m1.group(1)) - 200) < 25 and abs(float(m1.group(2)) - 480) < 25, tr)
+        check('公開サイト: シーンプロンプトが1つもないときは、メニューに「PROMPTS」が出ない', q.locator('#n-prompts').is_hidden())
         m2 = re.search(r'translate\(([\d.]+) ([\d.]+)\)', q.get_attribute('#chart .cs[data-id="c-a2"]', 'transform'))
         check('公開サイト: 円の外に出した星も、星図の円の中に収まる', ((float(m2.group(1)) - 400) ** 2 + (float(m2.group(2)) - 400) ** 2) ** 0.5 <= 340 + 1)
         check('公開サイト: 手動配置でも、星が8個すべて出て、線でつながる(線7本)', q.locator('#chart .cs').count() == 8 and q.locator('#chart line[stroke="rgba(201,185,138,.42)"]').count() == 7, q.locator('#chart .cs').count())
@@ -752,6 +753,60 @@ try:
 finally:
     srvD.terminate()
     if webD: webD.terminate()
+
+# ===== シーンプロンプト(配布ページ) =====
+projE = os.path.join(W, 'projE'); copy_proj(projE)
+os.makedirs(os.path.join(projE, 'private'), exist_ok=True)
+dE = {'version': 1, 'site': {'title': 'T', 'cover': {'use': False}}, 'works': [], 'characters': [mkc(1, '')]}
+json.dump(dE, open(os.path.join(projE, 'private', 'data.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+srvE = start(projE, 4318); webE = None
+try:
+    with sync_playwright() as p:
+        br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        pg = br.new_context(viewport={'width': 1280, 'height': 800}).new_page()
+        pg.goto('http://127.0.0.1:4318/'); pg.wait_for_function("document.querySelector('#state').textContent.includes('保存済み')")
+        pg.click('[data-tab=scenes]'); pg.wait_for_selector('[data-act=add][data-list=scenes]')
+        pg.click('[data-act=add][data-list=scenes]'); pg.wait_for_selector('#sn-title')
+        pg.fill('#sn-title', '水族館デート'); pg.fill('#sn-sum', '夕方の水族館で2人'); pg.fill('#sn-note', 'ベースの下に入れてください')
+        pg.select_option('select[data-sn=status]', 'published'); pg.wait_for_timeout(150)
+        pg.fill('textarea[data-si="0:body"]', 'aquarium hall,\nevening light,\n\nrays of light')
+        pg.click('[data-act=addsitem][data-n="キャラ1(容姿+服装+表情)"]'); pg.fill('textarea[data-si="1:body"]', 'girl,\nsilver hair')
+        pg.click('[data-act=addopt]'); pg.fill('textarea[data-si="2:body"]', 'night, neon lights'); pg.fill('input[data-si="2:note"]', '夜にしたいとき')
+        pg.click('[data-act=add][data-list=sitems]'); pg.wait_for_timeout(100)
+        check('シーン: 項目を自由に増やせる(プリセット・オプション・空の項目)', pg.locator('textarea[data-si$=":body"]').count() == 4)
+        pg.click('[data-act=dupitem][data-i="1"]'); pg.wait_for_timeout(100)
+        check('シーン: 項目を複製できる', pg.locator('textarea[data-si$=":body"]').count() == 5 and pg.input_value('input[data-si="2:label"]').endswith('(コピー)'))
+        pg.click('[data-act=mv][data-list=sitems][data-i="2"][data-d="1"]'); pg.wait_for_timeout(100)
+        check('シーン: 項目の順番を入れ替えられる', pg.input_value('input[data-si="3:label"]').endswith('(コピー)'))
+        pg.click('[data-act=add][data-list=scenes]'); pg.wait_for_selector('#sn-title'); pg.fill('#sn-title', '下書きのシーン'); pg.fill('textarea[data-si="0:body"]', 'secret draft text'); pg.wait_for_timeout(100)
+        check('シーン: 一覧に2つ出て、順番のつまみ(⠿)がある', pg.locator('.listpane .item').count() == 2 and pg.locator('.listpane .grip').count() == 2)
+        pg.click('#b-save'); pg.wait_for_function("document.querySelector('#state').textContent.includes('保存しました')")
+        sv = json.load(open(os.path.join(projE, 'private', 'data.json'), encoding='utf-8'))
+        check('シーン: 保存される(タイトル・状態・項目・オプション印)', len(sv['scenes']) == 2 and sv['scenes'][0]['status'] == 'published' and len(sv['scenes'][0]['items']) == 5 and any(i['opt'] for i in sv['scenes'][0]['items']) and sv['scenes'][1]['status'] == 'draft')
+        pg.click('[data-tab=site]'); pg.fill('#s-pi', 'コピペして使ってね'); pg.click('#b-save'); pg.wait_for_function("document.querySelector('#state').textContent.includes('保存しました')")
+        pg.click('#b-pub'); pg.wait_for_selector('dialog[open]'); pg.click('dialog button')
+        sjE = json.load(open(os.path.join(projE, 'docs', 'data', 'site.json'), encoding='utf-8'))
+        sc0 = sjE['scenes'][0] if sjE.get('scenes') else {}
+        check('公開データ: 公開のシーンだけが入り、本文が空の項目と下書きは入らない', len(sjE.get('scenes', [])) == 1 and len(sc0['items']) == 4 and 'secret draft text' not in json.dumps(sjE, ensure_ascii=False) and sjE['site']['promptsIntro'] == 'コピペして使ってね', sjE.get('scenes'))
+        webE = subprocess.Popen([sys.executable, '-m', 'http.server', '4319', '--bind', '127.0.0.1'], cwd=os.path.join(projE, 'docs'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
+        cx = br.new_context(viewport={'width': 390, 'height': 800}, permissions=['clipboard-read', 'clipboard-write'], has_touch=True); q = cx.new_page()
+        q.goto('http://127.0.0.1:4319/'); q.wait_for_selector('#chart, .grid, #app *'); q.wait_for_timeout(500)
+        check('公開サイト: メニューに「PROMPTS」が出て、スマホでも横にはみ出さない', q.locator('#n-prompts').is_visible() and q.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), q.evaluate('document.documentElement.scrollWidth'))
+        q.click('#n-prompts'); q.wait_for_selector('.scenes .wk')
+        check('公開サイト: シーン一覧に、タイトル・説明・項目数が出る', '水族館デート' in q.inner_text('.scenes .wk') and '夕方の水族館で2人' in q.inner_text('.scenes .wk') and '4 項目' in q.inner_text('.scenes .wk') and 'コピペして使ってね' in q.inner_text('.pintro'), q.inner_text('.scenes .wk'))
+        q.click('.scenes .wk'); q.wait_for_selector('details.prompt')
+        check('公開サイト: シーンのページに、項目が最初から開いて並び、オプションの印とひとことが出る', q.locator('details.prompt[open]').count() == 4 and q.locator('.optb').count() == 1 and '夜にしたいとき' in q.inner_text('#app') and 'ベースの下に入れてください' in q.inner_text('.pnote'))
+        q.locator('.prompt .copy').nth(0).click(); q.wait_for_timeout(300)
+        clip = q.evaluate('navigator.clipboard.readText()')
+        check('公開サイト: 「コピー」で、本文(改行・空行そのまま)がコピーされる', clip == 'aquarium hall,\nevening light,\n\nrays of light', repr(clip))
+        q.click('#bk'); q.wait_for_selector('.scenes .wk')
+        check('公開サイト: 「シーン一覧へ」で一覧に戻る', q.url.endswith('#/prompts'))
+        q.goto('http://127.0.0.1:4319/#/p/nonexistent'); q.wait_for_selector('.scenes .wk')
+        check('公開サイト: 存在しないシーンのアドレスは一覧に戻る', q.url.endswith('#/prompts'))
+        br.close()
+finally:
+    srvE.terminate()
+    if webE: webE.terminate()
 
 bad = [r for r in RESULTS if not r[1]]
 print(f'\n合計 {len(RESULTS)} 項目 / 成功 {len(RESULTS) - len(bad)} / 失敗 {len(bad)}')

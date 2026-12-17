@@ -4,7 +4,7 @@
   var LS = 'yoru-oc-unsaved-v1';
   var TEMPLATE = ['NAME / 名前', 'GENDER / 性別', 'AGE / 年齢', 'HEIGHT / 身長', 'APPEARANCE / 外見', 'PERSONALITY / 性格', 'DETAIL / 詳細'];
   var PROMPT_PRESETS = ['全文', '容姿のみ', '服装のみ', '表情', 'ミニアイコン用'];
-  var D = null, WHERE = '', dirty = false, tab = 'chars', selWork = '', selChar = '', working = false, lsOffer = null;
+  var D = null, WHERE = '', dirty = false, tab = 'chars', selWork = '', selChar = '', selScene = '', working = false, lsOffer = null;
   var main = document.getElementById('main');
 
   function $(s, r) { return (r || document).querySelector(s); }
@@ -12,6 +12,7 @@
   function rid(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (b) { return b.toString(16).padStart(2, '0'); }).join('').slice(0, n); }
   // textareaは先頭の改行が消えるため、1行余分に入れて内容を正確に保つ
   function ta(attrs, v, rows, cls) { return '<textarea ' + attrs + ' rows="' + (rows || 3) + '" class="' + (cls || '') + '" spellcheck="false">\n' + esc(v) + '</textarea>'; }
+  function curScene() { return (D.scenes || []).filter(function (x) { return x.id === selScene; })[0]; }
   function curWork() { return D.works.filter(function (w) { return w.id === selWork; })[0]; }
   function curChar() {
     var c = D.characters.filter(function (x) { return x.id === selChar; })[0];
@@ -69,6 +70,9 @@
     d.site = Object.assign({ title: 'YORU.OC ARCHIVE', intro: '', authorName: '', authorBio: '', xUrl: '', baseUrl: '', shareCharId: '', shareImage: '' }, d.site || {});
     d.site.cover = Object.assign({ use: true, image: '', button: 'ENTER', tagline: '', hot: null, hotSp: null, focusSp: null, zoomSp: 1, textPos: 'bottom', showButton: false }, d.site.cover || {});
     d.works = d.works || []; d.characters = d.characters || [];
+    d.site.promptsIntro = d.site.promptsIntro || '';
+    d.scenes = Array.isArray(d.scenes) ? d.scenes : [];
+    d.scenes.forEach(function (sc) { sc.title = sc.title || ''; sc.summary = sc.summary || ''; sc.note = sc.note || ''; sc.status = sc.status === 'published' ? 'published' : 'draft'; sc.items = Array.isArray(sc.items) ? sc.items : []; sc.items.forEach(function (it) { it.label = it.label || ''; it.body = it.body || ''; it.note = it.note || ''; it.opt = it.opt === true; }); });
     d.works.forEach(function (w) { w.sections = w.sections || []; w.status = w.status || 'draft'; w.style = w.style === 'dust' ? 'dust' : 'constellation'; if (!w.layout || typeof w.layout !== 'object' || Array.isArray(w.layout)) delete w.layout; });
     d.characters.forEach(function (c) { c.secret = Object.assign({ use: false, bg: '', hot: null, bgSp: '', hotSp: null, focusSp: null, zoomSp: 1, drawer: '', hotFx: '', title: '', hint: 'twinkle', images: [] }, c.secret || {}); c.secret.images = c.secret.images || []; c.profile = c.profile || []; c.links = c.links || []; c.images = c.images || []; c.focus = c.focus || { x: 0.5, y: 0.25 }; c.status = c.status || 'draft';
       // 以前の「キャラプロンプト」は、1つ目の枠(見出し「全文」・公開)として引き継ぐ
@@ -82,7 +86,7 @@
   function load() {
     return api('/api/data').then(function (j) {
       D = fill(j.data); dirty = false; WHERE = j.where || '';
-      selChar = D.characters[0] ? D.characters[0].id : ''; selWork = D.works[0] ? D.works[0].id : '';
+      selChar = D.characters[0] ? D.characters[0].id : ''; selWork = D.works[0] ? D.works[0].id : ''; selScene = D.scenes[0] ? D.scenes[0].id : '';
       updateState(); render();
       if (j.fresh) banner('このフォルダにはまだ保存データがありません(保存場所: ' + WHERE + ')。以前のデータがある場合は、別のフォルダを開いている可能性があります。古いフォルダの private フォルダをここへコピーするか、「バックアップ・公開」タブの「バックアップから復元」で戻してください。', 'warn');
       try {
@@ -378,7 +382,7 @@
     var keepY = window.scrollY, oldLp = $('.listpane'), keepLp = oldLp ? oldLp.scrollTop : 0, same = lastTab === tab; lastTab = tab;
     Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (b) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     if (!D) return;
-    main.innerHTML = tab === 'site' ? siteHTML() : tab === 'works' ? worksHTML() : tab === 'chars' ? charsHTML() : backupHTML();
+    main.innerHTML = tab === 'site' ? siteHTML() : tab === 'works' ? worksHTML() : tab === 'scenes' ? scenesHTML() : tab === 'chars' ? charsHTML() : backupHTML();
     if (tab === 'chars') { updateCrop(); secWarn(); } else if (tab === 'site') placePhBox(null);
     if (same) { var nlp = $('.listpane'); if (nlp) nlp.scrollTop = keepLp; window.scrollTo(0, keepY); }
   }
@@ -410,6 +414,7 @@
     return '<div class="editpane">' + coverHTML + '<h2>サイト全体</h2>' +
       '<label for="s-title">サイト名</label><input type="text" id="s-title" data-s="title" value="' + esc(s.title) + '">' +
       '<label for="s-intro">短い紹介文(トップに表示)</label>' + ta('id="s-intro" data-s="intro"', s.intro, 3) +
+      '<label for="s-pi">シーンプロンプトのページの説明(任意・空欄なら標準の文)</label>' + ta('id="s-pi" data-s="promptsIntro"', s.promptsIntro, 2) +
       '<h2>作者</h2><label for="s-an">作者名</label><input type="text" id="s-an" data-s="authorName" value="' + esc(s.authorName) + '">' +
       '<label for="s-ab">作者紹介</label>' + ta('id="s-ab" data-s="authorBio"', s.authorBio, 3) +
       '<label for="s-x">Xのリンク(https://x.com/ユーザー名)</label><input type="url" id="s-x" data-s="xUrl" value="' + esc(s.xUrl) + '">' +
@@ -453,6 +458,28 @@
       '<h2>プロンプトの一括切り替え</h2><p class="hint">この作品に入っているキャラ全員の、プロンプトの公開/非公開をまとめて切り替えます。本文が空の枠は変わりません。</p>' + bulkHTML(workChars(w), 'この作品のキャラ全員') +
       '<div class="dangerzone"><button type="button" class="danger" data-act="rm" data-list="works" data-i="' + D.works.indexOf(w) + '">この作品を削除</button></div></div>';
     return '<div class="cols"><div class="listpane"><div class="head"><b>作品</b><button type="button" class="primary small" data-act="add" data-list="works">作品を追加</button></div>' + list + '</div>' + edit + '</div>';
+  }
+  // ---------- シーンプロンプト(配布ページ) ----------
+  var SCENE_PRESETS = ['ベースの下に追加する欄', 'キャラ1(容姿+服装+表情)', 'キャラ2(容姿+服装+表情)', 'キャラ3(容姿+服装+表情)'];
+  function scenesHTML() {
+    var sc = curScene();
+    var list = D.scenes.map(function (x, i) { return listItem('scenes', i, D.scenes, x.id === selScene, '<span style="min-width:0"><span class="nm">' + esc(x.title || '(タイトル未入力)') + pill(x.status) + '</span><span class="sub">' + x.items.length + ' 項目</span></span>'); }).join('');
+    var edit = !sc ? '<div class="editpane"><p class="hint">左の「シーンを追加」から始めます。シーンごとに、プロンプトを項目として入れておけます。</p></div>' :
+      '<div class="editpane">' + statusSel('data-sn="status"', sc.status, 'シーン') +
+      '<label for="sn-title">シーンのタイトル</label><input type="text" id="sn-title" data-sn="title" value="' + esc(sc.title) + '">' +
+      '<label for="sn-sum">一覧に出る短い説明(任意)</label><input type="text" id="sn-sum" data-sn="summary" value="' + esc(sc.summary) + '">' +
+      '<label for="sn-note">使い方のメモ(任意・ページの上に出ます)</label>' + ta('id="sn-note" data-sn="note"', sc.note, 3) +
+      '<h2>項目(プロンプトを自由に増やせます)</h2><div class="warnbox">公開にしたシーンの項目は、誰でも読めてコピーできます。本文が空の項目は公開ページに出ません。「オプション」にした項目には、公開ページで「オプション」の印が付きます。</div>' +
+      sc.items.map(function (q, i) {
+        return '<div class="prow pm' + (q.opt ? ' pubon' : '') + '"><div><input type="text" data-si="' + i + ':label" value="' + esc(q.label) + '" placeholder="見出し(例: ベースの下に追加する欄 / キャラ1 / 夜バージョン)" aria-label="見出し">' +
+          '<select data-si="' + i + ':opt" data-rerender="1" aria-label="種類" style="margin-top:6px"><option value="0"' + (q.opt ? '' : ' selected') + '>ふつうの項目</option><option value="1"' + (q.opt ? ' selected' : '') + '>オプション</option></select>' +
+          '<input type="text" data-si="' + i + ':note" value="' + esc(q.note) + '" placeholder="ひとこと(任意。例: 追加欄の一番下に入れてね)" aria-label="ひとこと" style="margin-top:6px"></div>' +
+          ta('data-si="' + i + ':body" aria-label="本文"', q.body, 5, 'mono') +
+          '<div class="btns"><button type="button" class="small" data-act="mv" data-list="sitems" data-i="' + i + '" data-d="-1">↑</button><button type="button" class="small" data-act="mv" data-list="sitems" data-i="' + i + '" data-d="1">↓</button><button type="button" class="small" data-act="dupitem" data-i="' + i + '">複製</button><button type="button" class="small danger" data-act="rm" data-list="sitems" data-i="' + i + '">削除</button></div></div>';
+      }).join('') + '<div class="addrow"><button type="button" data-act="add" data-list="sitems">項目を追加</button><button type="button" class="small" data-act="addopt">+ オプション</button>' +
+      SCENE_PRESETS.map(function (n) { return '<button type="button" class="small" data-act="addsitem" data-n="' + esc(n) + '">+ ' + esc(n) + '</button>'; }).join('') + '</div>' +
+      '<div class="dangerzone"><button type="button" class="danger" data-act="rm" data-list="scenes" data-i="' + D.scenes.indexOf(sc) + '">このシーンを削除</button></div></div>';
+    return '<div class="cols"><div class="listpane"><div class="head"><b>シーン</b><button type="button" class="primary small" data-act="add" data-list="scenes">シーンを追加</button></div>' + list + '</div>' + edit + '</div>';
   }
   // ---------- 一覧のドラッグ&ドロップ並べ替え ----------
   var rdrag = null;
@@ -741,6 +768,8 @@
     else if (d.cv !== undefined) { D.site.cover[d.cv] = (d.cv === 'use' || d.cv === 'showButton') ? t.value === '1' : d.cv === 'zoomSp' ? Math.min(3, Math.max(1, Number(t.value) || 1)) : t.value; if (d.cv === 'zoomSp') zoomUI(D.site.cover); }
     else if (d.w !== undefined && (w = curWork())) w[d.w] = t.value;
     else if (d.c !== undefined && (c = curChar())) c[d.c] = t.value;
+    else if (d.sn !== undefined && (w = curScene())) w[d.sn] = t.value;
+    else if (d.si !== undefined && (w = curScene())) { r = parseIdx(d.si); w.items[r[0]][r[1]] = r[1] === 'opt' ? t.value === '1' : t.value; }
     else if (d.sec !== undefined && (w = curWork())) { r = parseIdx(d.sec); w.sections[r[0]][r[1]] = t.value; }
     else if (d.pr !== undefined && (c = curChar())) { r = parseIdx(d.pr); c.profile[r[0]][r[1]] = t.value; }
     else if (d.lk !== undefined && (c = curChar())) { r = parseIdx(d.lk); c.links[r[0]][r[1]] = t.value; }
@@ -749,12 +778,12 @@
     else return;
     markDirty();
     if (d.rerender) render();
-    else if (d.w === 'name' || d.c === 'name') refreshList();
+    else if (d.w === 'name' || d.c === 'name' || d.sn === 'title' || d.sn === 'status') refreshList();
   }
   function refreshList() {
     var lp = $('.listpane'); if (!lp) return;
     var st = lp.scrollTop; var tmp = document.createElement('div');
-    tmp.innerHTML = tab === 'works' ? worksHTML() : charsHTML();
+    tmp.innerHTML = tab === 'works' ? worksHTML() : tab === 'scenes' ? scenesHTML() : charsHTML();
     lp.innerHTML = tmp.querySelector('.listpane').innerHTML; lp.scrollTop = st;
   }
   main.addEventListener('input', onInput);
@@ -774,28 +803,34 @@
 
   // ---------- ボタン ----------
   function arrOf(kind) {
-    var c = curChar(), w = curWork();
-    return kind === 'works' ? D.works : kind === 'chars' ? D.characters : kind === 'prof' ? c && c.profile : kind === 'secs' ? w && w.sections : kind === 'links' ? c && c.links : kind === 'simgs' ? c && c.secret.images : kind === 'prm' ? c && c.prompts : kind === 'imgs' ? c && c.images : null;
+    var c = curChar(), w = curWork(), sn = curScene();
+    return kind === 'scenes' ? D.scenes : kind === 'sitems' ? sn && sn.items : kind === 'works' ? D.works : kind === 'chars' ? D.characters : kind === 'prof' ? c && c.profile : kind === 'secs' ? w && w.sections : kind === 'links' ? c && c.links : kind === 'simgs' ? c && c.secret.images : kind === 'prm' ? c && c.prompts : kind === 'imgs' ? c && c.images : null;
   }
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-act],[data-tab]'); if (!b) return;
     if (b.dataset.tab) { tab = b.dataset.tab; render(); return; }
     var act = b.dataset.act, kind = b.dataset.list, i = Number(b.dataset.i), arr = kind ? arrOf(kind) : null, c = curChar();
     if (act === 'closeBanner') banner('');
-    else if (act === 'lsRestore') { D = fill(lsOffer.data); dirty = true; updateState(); banner('前回の内容を復元しました。「保存する」を押してください。', 'ok'); selChar = D.characters[0] ? D.characters[0].id : ''; selWork = D.works[0] ? D.works[0].id : ''; render(); }
+    else if (act === 'lsRestore') { D = fill(lsOffer.data); dirty = true; updateState(); banner('前回の内容を復元しました。「保存する」を押してください。', 'ok'); selChar = D.characters[0] ? D.characters[0].id : ''; selWork = D.works[0] ? D.works[0].id : ''; selScene = D.scenes[0] ? D.scenes[0].id : ''; render(); }
     else if (act === 'lsDrop') { try { localStorage.removeItem(LS); } catch (x) { /* 無視 */ } banner(''); }
-    else if (act === 'pick') { if (kind === 'works') selWork = D.works[i].id; else selChar = D.characters[i].id; render(); }
+    else if (act === 'pick') { if (kind === 'works') selWork = D.works[i].id; else if (kind === 'scenes') selScene = D.scenes[i].id; else selChar = D.characters[i].id; render(); }
     else if (act === 'mv') {
       var j = b.dataset.j !== undefined ? Number(b.dataset.j) : i + Number(b.dataset.d); if (!arr || j < 0 || j >= arr.length) return;
       var x = arr[i]; arr[i] = arr[j]; arr[j] = x; markDirty(); render();
     } else if (act === 'add') {
       if (kind === 'works') { var nw = { id: 'w-' + rid(8), name: '', en: '', blurb: '', style: 'constellation', status: 'draft', sections: [{ h: '世界観', b: '' }] }; D.works.push(nw); selWork = nw.id; }
       else if (kind === 'chars') { var nc = { id: 'c-' + rid(8), name: '', en: '', workId: selWork || '', title: '', status: 'draft', profile: TEMPLATE.map(function (k) { return { k: k, v: '' }; }), prompts: [], observed: '', icon: '', links: [], images: [], cover: '', focus: { x: 0.5, y: 0.25 } }; D.characters.push(nc); selChar = nc.id; folded[nc.workId || ''] = false; }
+      else if (kind === 'scenes') { var ns = { id: 'p-' + rid(8), title: '', summary: '', note: '', status: 'draft', items: [{ label: SCENE_PRESETS[0], body: '', note: '', opt: false }] }; D.scenes.push(ns); selScene = ns.id; }
+      else if (kind === 'sitems') arr.push({ label: '', body: '', note: '', opt: false });
       else if (kind === 'prof') arr.push({ k: '', v: '' });
       else if (kind === 'secs') arr.push({ h: '', b: '' });
       else if (kind === 'links') arr.push({ label: arr.length ? '' : 'ZETA', url: '' });
       else if (kind === 'prm') arr.push({ label: '', body: '', pub: false });
       markDirty(); render();
+    } else if (act === 'addsitem' || act === 'addopt') {
+      var cs0 = curScene(); if (cs0) { cs0.items.push({ label: act === 'addopt' ? 'オプション' : b.dataset.n, body: '', note: '', opt: act === 'addopt' }); markDirty(); render(); }
+    } else if (act === 'dupitem') {
+      var cs1 = curScene(); if (cs1 && cs1.items[i]) { var cp = JSON.parse(JSON.stringify(cs1.items[i])); cp.label = cp.label ? cp.label + '(コピー)' : ''; cs1.items.splice(i + 1, 0, cp); markDirty(); render(); }
     } else if (act === 'addprm') {
       c.prompts.push({ label: b.dataset.n, body: '', pub: false }); markDirty(); render();
     } else if (act === 'rmsecfocus') {
@@ -844,11 +879,14 @@
         var removed = arr.splice(i, 1)[0];
         if (kind === 'works') { D.characters.forEach(function (q) { if (q.workId === removed.id) q.workId = ''; }); selWork = D.works[0] ? D.works[0].id : ''; }
         if (kind === 'chars') selChar = D.characters[0] ? D.characters[0].id : '';
+        if (kind === 'scenes') selScene = D.scenes[0] ? D.scenes[0].id : '';
         if (kind === 'imgs' && c.cover === removed.id) c.cover = c.images[0] ? c.images[0].id : '';
         markDirty(); render();
       };
       if (kind === 'works') ask('作品「' + (arr[i].name || '名前未入力') + '」を削除します。所属していたキャラは「作品なし」になります。', '削除する').then(function (y) { if (y) go(); });
       else if (kind === 'chars') ask('キャラ「' + (arr[i].name || '名前未入力') + '」を削除します。保存すると元に戻せません(バックアップから復元はできます)。', '削除する').then(function (y) { if (y) go(); });
+      else if (kind === 'scenes') ask('シーン「' + (arr[i].title || 'タイトル未入力') + '」を削除します。中の項目もすべて消えます。', '削除する').then(function (y) { if (y) go(); });
+      else if (kind === 'sitems' && String(arr[i].body || '').trim()) ask('項目「' + (arr[i].label || '見出しなし') + '」を削除します。本文も消えます。', '削除する').then(function (y) { if (y) go(); });
       else if (kind === 'prm' && String(arr[i].body || '').trim()) ask('プロンプト枠「' + (arr[i].label || '見出しなし') + '」を削除します。本文も消えます。', '削除する').then(function (y) { if (y) go(); });
       else go();
     } else if (act === 'backup') doBackup();
