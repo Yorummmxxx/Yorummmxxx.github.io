@@ -74,7 +74,8 @@
     return '<h2 class="sec-title">PROMPTS</h2><p class="pintro">' + esc(intro) + '</p>' +
       (D.scenes.length ? '<div class="works scenes">' + D.scenes.map(function (sc) {
         var n = sc.items.length, o = sc.items.filter(function (i) { return i.opt; }).length;
-        return '<a class="wk" href="#/p/' + esc(sc.id) + '"><b>' + esc(sc.title || '(無題)') + (sc.draft ? '<span class="badge">下書き</span>' : '') + '</b>' + (sc.summary ? '<span>' + esc(sc.summary) + '</span>' : '') + '<span class="cnt">' + n + ' 項目' + (o ? '(オプション ' + o + ')' : '') + '</span></a>';
+        var im0 = sc.images && sc.images[0];
+        return '<a class="wk' + (im0 ? ' hasimg' : '') + '" href="#/p/' + esc(sc.id) + '">' + (im0 ? '<img class="sthumb" src="' + esc(im0.thumb) + '" alt="" loading="lazy">' : '') + '<b>' + esc(sc.title || '(無題)') + (sc.draft ? '<span class="badge">下書き</span>' : '') + '</b>' + (sc.summary ? '<span>' + esc(sc.summary) + '</span>' : '') + '<span class="cnt">' + n + ' 項目' + (o ? '(オプション ' + o + ')' : '') + '</span></a>';
       }).join('') + '</div>' : '<div class="empty"><p>シーンプロンプトはまだありません。</p></div>');
   }
   function renderScene(id) {
@@ -88,8 +89,10 @@
         '<button class="copy" type="button" data-pi="' + i + '">コピー</button><span class="status" role="status" aria-live="polite"></span></div></details>';
     }).join('');
     app.innerHTML = '<button class="back" id="bk" type="button">‹ シーン一覧へ</button><div class="dwork">SCENE PROMPT</div><h2 class="dname">' + esc(sc.title || '(無題)') + '</h2>' +
-      (sc.summary ? '<p class="pintro">' + esc(sc.summary) + '</p>' : '') + (sc.note ? '<div class="pnote">' + esc(sc.note) + '</div>' : '') + items;
+      (sc.summary ? '<p class="pintro">' + esc(sc.summary) + '</p>' : '') +
+      (sc.images && sc.images.length ? '<div class="sgal">' + sc.images.map(function (m, i) { return '<button type="button" class="sg" data-i="' + i + '" aria-label="見本画像' + (i + 1) + 'を拡大"><img src="' + esc(m.thumb) + '" alt="見本画像' + (i + 1) + '"' + (m.w && m.h ? ' width="' + m.w + '" height="' + m.h + '"' : '') + ' loading="lazy"></button>'; }).join('') + '</div>' : '') + (sc.note ? '<div class="pnote">' + esc(sc.note) + '</div>' : '') + items;
     document.getElementById('bk').onclick = function () { location.hash = '#/prompts'; };
+    Array.prototype.forEach.call(document.querySelectorAll('.sgal .sg'), function (b) { b.onclick = function () { cur = { name: sc.title || 'シーン', images: sc.images }; idx = Number(b.getAttribute('data-i')); openLb(b); }; });
     Array.prototype.forEach.call(document.querySelectorAll('.prompt .copy'), function (b) {
       b.onclick = function () { copyText(sc.items[Number(b.getAttribute('data-pi'))].body, b.nextElementSibling, 'コピーしました', 'コピーできません。長押しで選んでコピーしてください'); };
     });

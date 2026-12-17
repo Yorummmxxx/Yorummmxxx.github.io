@@ -72,7 +72,7 @@
     d.works = d.works || []; d.characters = d.characters || [];
     d.site.promptsIntro = d.site.promptsIntro || '';
     d.scenes = Array.isArray(d.scenes) ? d.scenes : [];
-    d.scenes.forEach(function (sc) { sc.title = sc.title || ''; sc.summary = sc.summary || ''; sc.note = sc.note || ''; sc.status = sc.status === 'published' ? 'published' : 'draft'; sc.items = Array.isArray(sc.items) ? sc.items : []; sc.items.forEach(function (it) { it.label = it.label || ''; it.body = it.body || ''; it.note = it.note || ''; it.opt = it.opt === true; }); });
+    d.scenes.forEach(function (sc) { sc.title = sc.title || ''; sc.summary = sc.summary || ''; sc.note = sc.note || ''; sc.status = sc.status === 'published' ? 'published' : 'draft'; sc.items = Array.isArray(sc.items) ? sc.items : []; sc.images = Array.isArray(sc.images) ? sc.images : []; sc.items.forEach(function (it) { it.label = it.label || ''; it.body = it.body || ''; it.note = it.note || ''; it.opt = it.opt === true; }); });
     d.works.forEach(function (w) { w.sections = w.sections || []; w.status = w.status || 'draft'; w.style = w.style === 'dust' ? 'dust' : 'constellation'; if (!w.layout || typeof w.layout !== 'object' || Array.isArray(w.layout)) delete w.layout; });
     d.characters.forEach(function (c) { c.secret = Object.assign({ use: false, bg: '', hot: null, bgSp: '', hotSp: null, focusSp: null, zoomSp: 1, drawer: '', hotFx: '', title: '', hint: 'twinkle', images: [] }, c.secret || {}); c.secret.images = c.secret.images || []; c.profile = c.profile || []; c.links = c.links || []; c.images = c.images || []; c.focus = c.focus || { x: 0.5, y: 0.25 }; c.status = c.status || 'draft';
       // 以前の「キャラプロンプト」は、1つ目の枠(見出し「全文」・公開)として引き継ぐ
@@ -460,15 +460,48 @@
     return '<div class="cols"><div class="listpane"><div class="head"><b>作品</b><button type="button" class="primary small" data-act="add" data-list="works">作品を追加</button></div>' + list + '</div>' + edit + '</div>';
   }
   // ---------- シーンプロンプト(配布ページ) ----------
+  function addSceneImages(fileList) {
+    var sc = curScene(); if (!sc) return;
+    var room = 12 - sc.images.length;
+    if (room <= 0) { banner('見本画像は1シーンにつき12枚までです。', 'err'); return; }
+    var files = Array.prototype.filter.call(fileList, function (f) { return /^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(f.name); });
+    if (!files.length) { banner('画像ファイルが選ばれていません。', 'err'); return; }
+    if (files.length > room) { banner('あと' + room + '枚まで追加できます。先頭の' + room + '枚だけ処理します。', 'warn'); files = files.slice(0, room); }
+    var ok = 0, ng = [], chain = Promise.resolve();
+    files.forEach(function (f, i) {
+      chain = chain.then(function () {
+        progress((i + 1) + ' / ' + files.length + ' 枚目を処理中…(' + f.name + ')');
+        return processImage(f, 'keep').then(function (r) {
+          var id = rid(12);
+          return api('/api/image?name=' + id + '-full.webp', { method: 'POST', body: r.full.blob })
+            .then(function () { return api('/api/image?name=' + id + '-thumb.webp', { method: 'POST', body: r.thumb.blob }); })
+            .then(function () { sc.images.push({ id: id, w: r.full.w, h: r.full.h }); ok++; markDirty(); });
+        }).catch(function (e) { ng.push(f.name + ' … ' + e.message); });
+      });
+    });
+    chain.then(function () {
+      progress('');
+      if (ng.length) banner(ok + '枚を追加しました。追加できなかった画像: ' + ng.join(' / '), 'err');
+      else banner(ok + '枚を追加しました。「保存する」を押すと内容が残ります。', 'ok');
+      render();
+    });
+  }
   var SCENE_PRESETS = ['ベースの下に追加する欄', 'キャラ1(容姿+服装+表情)', 'キャラ2(容姿+服装+表情)', 'キャラ3(容姿+服装+表情)'];
   function scenesHTML() {
     var sc = curScene();
-    var list = D.scenes.map(function (x, i) { return listItem('scenes', i, D.scenes, x.id === selScene, '<span style="min-width:0"><span class="nm">' + esc(x.title || '(タイトル未入力)') + pill(x.status) + '</span><span class="sub">' + x.items.length + ' 項目</span></span>'); }).join('');
+    var list = D.scenes.map(function (x, i) { return listItem('scenes', i, D.scenes, x.id === selScene, '<span style="min-width:0"><span class="nm">' + esc(x.title || '(タイトル未入力)') + pill(x.status) + '</span><span class="sub">' + x.items.length + ' 項目' + (x.images.length ? ' ・ 画像' + x.images.length : '') + '</span></span>'); }).join('');
     var edit = !sc ? '<div class="editpane"><p class="hint">左の「シーンを追加」から始めます。シーンごとに、プロンプトを項目として入れておけます。</p></div>' :
       '<div class="editpane">' + statusSel('data-sn="status"', sc.status, 'シーン') +
       '<label for="sn-title">シーンのタイトル</label><input type="text" id="sn-title" data-sn="title" value="' + esc(sc.title) + '">' +
       '<label for="sn-sum">一覧に出る短い説明(任意)</label><input type="text" id="sn-sum" data-sn="summary" value="' + esc(sc.summary) + '">' +
       '<label for="sn-note">使い方のメモ(任意・ページの上に出ます)</label>' + ta('id="sn-note" data-sn="note"', sc.note, 3) +
+      '<h2>見本画像(任意・12枚まで)</h2><input type="file" id="scImgIn" accept="image/*" multiple> <span class="hint">元の画像は変更されません。生成情報(プロンプトなど)は、ほかの画像と同じように取り除いて公開されます。1枚目が、一覧の小さな絵になります。</span>' +
+      '<div class="simgs">' + sc.images.map(function (m, i) {
+        return '<div class="tile"><img src="/img/' + m.id + '-thumb.webp" alt="見本画像' + (i + 1) + '"><div class="t"><span>' + (i + 1) + ' 枚目' + (i === 0 ? '(一覧の絵)' : '') + '</span></div><div class="b">' +
+          '<button type="button" class="small" data-act="mv" data-list="scimgs" data-i="' + i + '" data-d="-1"' + (i === 0 ? ' disabled' : '') + '>← 前へ</button>' +
+          '<button type="button" class="small" data-act="mv" data-list="scimgs" data-i="' + i + '" data-d="1"' + (i === sc.images.length - 1 ? ' disabled' : '') + '>次へ →</button>' +
+          '<button type="button" class="small danger" data-act="rm" data-list="scimgs" data-i="' + i + '">取り外す</button></div></div>';
+      }).join('') + '</div>' +
       '<h2>項目(プロンプトを自由に増やせます)</h2><div class="warnbox">公開にしたシーンの項目は、誰でも読めてコピーできます。本文が空の項目は公開ページに出ません。「オプション」にした項目には、公開ページで「オプション」の印が付きます。</div>' +
       sc.items.map(function (q, i) {
         return '<div class="prow pm' + (q.opt ? ' pubon' : '') + '"><div><input type="text" data-si="' + i + ':label" value="' + esc(q.label) + '" placeholder="見出し(例: ベースの下に追加する欄 / キャラ1 / 夜バージョン)" aria-label="見出し">' +
@@ -795,6 +828,7 @@
     if (e.target.id === 'coverIn') { addCover(e.target.files[0]); e.target.value = ''; }
     if (e.target.id === 'secBgIn') { addSecBg(e.target.files[0], false); e.target.value = ''; }
     if (e.target.id === 'secBgSpIn') { addSecBg(e.target.files[0], true); e.target.value = ''; }
+    if (e.target.id === 'scImgIn') { addSceneImages(e.target.files); e.target.value = ''; }
     if (e.target.id === 'secImgIn') { addSecImages(e.target.files); e.target.value = ''; }
     if (e.target.id === 'iconIn') { addIcon(e.target.files[0]); e.target.value = ''; }
     if (e.target.id === 'restoreIn') restoreFrom(e.target.files[0], e.target);
@@ -804,7 +838,7 @@
   // ---------- ボタン ----------
   function arrOf(kind) {
     var c = curChar(), w = curWork(), sn = curScene();
-    return kind === 'scenes' ? D.scenes : kind === 'sitems' ? sn && sn.items : kind === 'works' ? D.works : kind === 'chars' ? D.characters : kind === 'prof' ? c && c.profile : kind === 'secs' ? w && w.sections : kind === 'links' ? c && c.links : kind === 'simgs' ? c && c.secret.images : kind === 'prm' ? c && c.prompts : kind === 'imgs' ? c && c.images : null;
+    return kind === 'scenes' ? D.scenes : kind === 'sitems' ? sn && sn.items : kind === 'scimgs' ? sn && sn.images : kind === 'works' ? D.works : kind === 'chars' ? D.characters : kind === 'prof' ? c && c.profile : kind === 'secs' ? w && w.sections : kind === 'links' ? c && c.links : kind === 'simgs' ? c && c.secret.images : kind === 'prm' ? c && c.prompts : kind === 'imgs' ? c && c.images : null;
   }
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-act],[data-tab]'); if (!b) return;
@@ -820,7 +854,7 @@
     } else if (act === 'add') {
       if (kind === 'works') { var nw = { id: 'w-' + rid(8), name: '', en: '', blurb: '', style: 'constellation', status: 'draft', sections: [{ h: '世界観', b: '' }] }; D.works.push(nw); selWork = nw.id; }
       else if (kind === 'chars') { var nc = { id: 'c-' + rid(8), name: '', en: '', workId: selWork || '', title: '', status: 'draft', profile: TEMPLATE.map(function (k) { return { k: k, v: '' }; }), prompts: [], observed: '', icon: '', links: [], images: [], cover: '', focus: { x: 0.5, y: 0.25 } }; D.characters.push(nc); selChar = nc.id; folded[nc.workId || ''] = false; }
-      else if (kind === 'scenes') { var ns = { id: 'p-' + rid(8), title: '', summary: '', note: '', status: 'draft', items: [{ label: SCENE_PRESETS[0], body: '', note: '', opt: false }] }; D.scenes.push(ns); selScene = ns.id; }
+      else if (kind === 'scenes') { var ns = { id: 'p-' + rid(8), title: '', summary: '', note: '', status: 'draft', images: [], items: [{ label: SCENE_PRESETS[0], body: '', note: '', opt: false }] }; D.scenes.push(ns); selScene = ns.id; }
       else if (kind === 'sitems') arr.push({ label: '', body: '', note: '', opt: false });
       else if (kind === 'prof') arr.push({ k: '', v: '' });
       else if (kind === 'secs') arr.push({ h: '', b: '' });

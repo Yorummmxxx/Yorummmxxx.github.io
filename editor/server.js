@@ -77,6 +77,9 @@ function validateData(d) {
     for (const sc of d.scenes) {
       if (!sc || typeof sc !== 'object' || !sc.id || !/^[a-z0-9-]+$/i.test(sc.id)) throw new Error('シーンプロンプトのIDが正しくありません');
       if (sc.items !== undefined && !Array.isArray(sc.items)) throw new Error('シーンプロンプトの項目の形が正しくありません');
+      if (sc.images !== undefined && !Array.isArray(sc.images)) throw new Error('シーンの見本画像の形が正しくありません');
+      if ((sc.images || []).length > 12) throw new Error('「' + (sc.title || '') + '」の見本画像が12枚を超えています');
+      for (const im of sc.images || []) if (!im || !/^[a-f0-9]{8,32}$/.test(im.id)) throw new Error('シーンの見本画像のIDが正しくありません');
       if ((sc.items || []).length > 100) throw new Error('「' + (sc.title || '') + '」の項目が100個を超えています');
     }
   }
@@ -159,6 +162,7 @@ function backupZip() {
   if (d.site && /^[a-f0-9]{8,32}$/.test(d.site.icon || '')) used.add(d.site.icon + '-icon.webp');
   if (d.site && /^[a-f0-9]{8,32}$/.test(d.site.shareImage || '')) used.add(d.site.shareImage + '-og.webp');
   if (d.site && d.site.cover && /^[a-f0-9]{8,32}$/.test(d.site.cover.image || '')) used.add(d.site.cover.image + '-cover.webp');
+  for (const sc of d.scenes || []) for (const im of sc.images || []) { if (im && /^[a-f0-9]{8,32}$/.test(im.id)) { used.add(im.id + '-full.webp'); used.add(im.id + '-thumb.webp'); } }
   for (const c of d.characters) {
     for (const im of c.images || []) { used.add(im.id + '-full.webp'); used.add(im.id + '-thumb.webp'); }
     if (c.icon && /^[a-f0-9]{8,32}$/.test(c.icon)) used.add(c.icon + '-icon.webp');

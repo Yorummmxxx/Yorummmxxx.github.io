@@ -183,6 +183,16 @@ function build({ data, imagesDir, outDir, templateDir, includeDrafts }) {
       title: str(sc.title, 200),
       summary: str(sc.summary, 500),
       note: str(sc.note, 3000),
+      images: (Array.isArray(sc.images) ? sc.images : []).slice(0, 12).map((im) => {
+        if (!im || !/^[a-f0-9]{8,32}$/.test(String(im.id))) return null;
+        const full = im.id + '-full.webp', thumb = im.id + '-thumb.webp';
+        const fp = path.join(imagesDir, full), tp = path.join(imagesDir, thumb);
+        if (!fs.existsSync(fp) || !fs.existsSync(tp)) { warnings.push('シーン「' + str(sc.title, 60) + '」の見本画像が見つからないため、その1枚は書き出しませんでした。'); return null; }
+        checkWebp(fs.readFileSync(fp)); checkWebp(fs.readFileSync(tp));
+        fs.copyFileSync(fp, path.join(outDir, 'images', full)); fs.copyFileSync(tp, path.join(outDir, 'images', thumb));
+        imageCount++;
+        return { full: 'images/' + full, thumb: 'images/' + thumb, w: Number(im.w) || 0, h: Number(im.h) || 0 };
+      }).filter(Boolean),
       items: (Array.isArray(sc.items) ? sc.items : [])
         .filter((it) => it && String(it.body || '').trim())
         .map((it) => ({ label: str(it.label, 200), body: str(it.body, 20000), note: str(it.note, 1000), opt: it.opt === true })),
